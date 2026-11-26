@@ -19,7 +19,7 @@ import {
 
 import type { CreateSalePayload } from '../../api/sales'
 
-import { isBeninCountry } from '../../lib/dgi'
+import { dgiQrValue, isBeninCountry } from '../../lib/dgi'
 import { computeSale, freezeDiscounts } from '../../lib/saleCalc'
 import type { CalcLineInput, GlobalDiscount, LineDiscount } from '../../lib/saleCalc'
 import { activeReductions, findReductionByCode, isGlobalReduction, reductionAppliesToProduct } from '../../lib/reductions'
@@ -1646,7 +1646,9 @@ export default function SaleForm() {
     if (!sale) return
     setPrinting(true)
     try {
-      const dgiQrDataUrl = sale.code_dgi ? await QRCode.toDataURL(sale.code_dgi, { margin: 1, width: 200 }) : null
+      // QR officiel « F;NIM;SIG;IFU;DT » (reconstruit pour un code de boîtier MCF), niveau de correction M (protocole MECeF).
+      const qrValue = dgiQrValue(sale.code_dgi, sale.dgi_date)
+      const dgiQrDataUrl = qrValue ? await QRCode.toDataURL(qrValue, { margin: 1, width: 200, errorCorrectionLevel: 'M' }) : null
 
       let receiptSetting: ReceiptSetting | null = null
       const targetStoreId = sale.store_id || (storeId ? Number(storeId) : null)

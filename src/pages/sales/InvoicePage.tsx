@@ -5,6 +5,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import { fetchSale } from '../../api/sales'
 import { fetchReceiptSetting } from '../../api/receiptSetting'
 import { getApiErrorMessage } from '../../lib/apiError'
+import { dgiQrValue } from '../../lib/dgi'
 import { useAuth } from '../../contexts/useAuth'
 import { resolveBackendUrl } from '../../lib/url'
 import type { Sale } from '../../types/api'
@@ -343,7 +344,11 @@ export default function InvoicePage() {
 
           {sale.code_dgi && (
             <div className="mb-5 flex items-center gap-5 border-t border-[#E2E8F0] pt-4">
-              <QRCodeSVG value={sale.code_dgi} size={72} />
+              {/* QR officiel « F;NIM;SIG;IFU;DT » (reconstruit pour un code de boîtier MCF), correction d'erreur M. */}
+              {(() => {
+                const qrValue = dgiQrValue(sale.code_dgi, sale.dgi_date)
+                return qrValue ? <QRCodeSVG value={qrValue} size={72} level="M" /> : null
+              })()}
               <div className="space-y-1 text-xs text-[#475569]">
                 <p className="font-bold uppercase tracking-wide text-[#1E293B]">Facture normalisée — DGI</p>
                 {sale.dgi_mecef_code && <p>Code MECeF/DGI : <span className="font-mono">{sale.dgi_mecef_code}</span></p>}
