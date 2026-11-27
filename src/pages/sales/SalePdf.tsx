@@ -82,13 +82,10 @@ const s = StyleSheet.create({
 
   // bottom section
   bottomSection: { paddingTop: 8 },
-  paymentRow: { flexDirection: 'row', gap: 24, marginBottom: 12 },
   paymentTextRow: { flexDirection: 'row' },
   paymentLabel: { fontSize: 10, color: '#1E293B', fontFamily: 'Helvetica-Bold' },
   paymentValue: { fontSize: 10, color: '#475569' },
 
-  noteBox: { backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', padding: 12, marginBottom: 12 },
-  noteText: { fontSize: 10, color: '#475569', fontStyle: 'italic' },
 
   // DGI (facture normalisée)
   dgiRow: { flexDirection: 'row', gap: 16, alignItems: 'center', borderTopWidth: 1, borderTopColor: '#E2E8F0', paddingTop: 12, marginBottom: 12 },
@@ -136,18 +133,6 @@ function fmtDgiDateTime(d: string | null | undefined): string | null {
   if (!m) return d
   const [, y, mo, day, h, mi, s] = m
   return `${day}/${mo}/${y} ${h}:${mi}:${s}`
-}
-
-// Libellé du/des moyen(s) de paiement — détaille chaque montant si la vente est réglée
-// par plusieurs moyens à la fois (sale.payment_method reste alors null côté API, cf.
-// SaleController::buildSaleHeader()), sinon reprend simplement le moyen unique.
-function paymentSummary(sale: Sale): string | null {
-  if (sale.payments && sale.payments.length > 1) {
-    return sale.payments
-      .map(p => `${p.payment_method_name ?? 'Moyen #' + p.payment_method_id} (${fmt(p.amount)} XOF)`)
-      .join(' + ')
-  }
-  return sale.payment_method?.name ?? null
 }
 
 interface Props {
@@ -314,29 +299,6 @@ export default function SalePdf({ sale, organization, receiptSetting, dgiQrDataU
 
           {/* ── bottom section (calé en bas comme sur InvoicePage) ── */}
           <View style={s.bottomSection}>
-            {(paymentSummary(sale) || sale.cash_register) && (
-              <View style={s.paymentRow}>
-                {paymentSummary(sale) && (
-                  <View style={s.paymentTextRow}>
-                    <Text style={s.paymentLabel}>Paiement : </Text>
-                    <Text style={s.paymentValue}>{paymentSummary(sale)}</Text>
-                  </View>
-                )}
-                {sale.cash_register && (
-                  <View style={s.paymentTextRow}>
-                    <Text style={s.paymentLabel}>Caisse : </Text>
-                    <Text style={s.paymentValue}>{sale.cash_register.name}</Text>
-                  </View>
-                )}
-              </View>
-            )}
-
-            {sale.note && (
-              <View style={s.noteBox}>
-                <Text style={s.noteText}>{sale.note}</Text>
-              </View>
-            )}
-
             {sale.code_dgi && (
               <View style={s.dgiRow}>
                 {dgiQrDataUrl && <Image src={dgiQrDataUrl} style={s.dgiQr} />}
