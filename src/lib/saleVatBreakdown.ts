@@ -16,6 +16,7 @@
  */
 
 import type { Sale } from '../types/api'
+import { invoiceTotalLabel } from './invoiceType.ts'
 
 export interface VatLine {
   quantity: number | string
@@ -42,6 +43,8 @@ export interface VatSale {
   /** Remise totale enregistrée (TTC). */
   discount?: number | string | null
   discountPercentage?: number | string | null
+  /** FV (vente), FA (avoir) ou RA (rachat) : décide seulement du libellé du dernier total. */
+  typeFacture?: string | null
 }
 
 export interface VatGroup {
@@ -218,7 +221,7 @@ export function buildTotalsView(lines: VatLine[], sale: VatSale): TotalsView {
   }
 
   if (aib > 0) rows.push({ kind: 'aib', label: `AIB (${aibPercent(sale)}%)`, amount: aib })
-  rows.push({ kind: 'total', label: 'Total TTC', amount: total })
+  rows.push({ kind: 'total', label: invoiceTotalLabel(sale.typeFacture), amount: total })
 
   return { rows, total }
 }
@@ -242,5 +245,6 @@ export function buildSaleTotalsView(sale: Sale): TotalsView {
     extraFees: sale.extra_fees,
     discount: sale.discount,
     discountPercentage: sale.discount_percentage,
+    typeFacture: sale.type_facture,
   })
 }

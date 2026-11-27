@@ -7,6 +7,7 @@ import { fetchReceiptSetting } from '../../api/receiptSetting'
 import { getApiErrorMessage } from '../../lib/apiError'
 import { dgiQrValue } from '../../lib/dgi'
 import { buildSaleTotalsView } from '../../lib/saleVatBreakdown'
+import { invoiceTitle, originInvoiceNumber } from '../../lib/invoiceType'
 import { useAuth } from '../../contexts/useAuth'
 import { resolveBackendUrl } from '../../lib/url'
 import type { Sale } from '../../types/api'
@@ -157,6 +158,9 @@ export default function InvoicePage() {
   const items = sale.items ?? []
   // Totaux : Total HT, TVA par groupe, remise, AIB, Total TTC (même détail que le ticket de la caisse).
   const { rows: totalsRows } = buildSaleTotalsView(sale)
+  // Facture, avoir ou rachat : titre, et facture d'origine rappelée sur un avoir ou un rachat.
+  const docTitle = invoiceTitle(sale.type_facture)
+  const originNumber = originInvoiceNumber(sale.type_facture, sale.last_invoice_number)
   const invoiceNumber = sale.invoice_number ?? `#${String(sale.id).padStart(4, '0')}`
 
   const logoUrl = receiptSetting?.printed_receipt_logo_data_url
@@ -192,10 +196,11 @@ export default function InvoicePage() {
           style={{ backgroundColor: '#F3F6FA' }}
         >
           <div>
-            <h1 className="text-3xl font-black text-[#1E293B] mb-4 uppercase tracking-wider">Facture</h1>
+            <h1 className="text-3xl font-black text-[#1E293B] mb-4 uppercase tracking-wider">{docTitle}</h1>
             <div className="space-y-1.5 text-xs font-bold text-[#64748B]">
               <p className="uppercase">Date : {fmtDate(sale.sale_date ?? sale.created_at)}</p>
-              <p className="uppercase">Facture N° : {invoiceNumber}</p>
+              <p className="uppercase">{docTitle} N° : {invoiceNumber}</p>
+              {originNumber && <p className="uppercase">Facture d'origine : {originNumber}</p>}
               {sale.store && (
                 <p className="uppercase">Magasin : {sale.store.name}</p>
               )}
@@ -295,10 +300,10 @@ export default function InvoicePage() {
                 // Dernière ligne de la facture : « Total TTC », en gros (rien après).
                 <div
                   key={row.kind}
-                  className={`flex justify-between font-black text-[#1E293B] text-sm ${totalsRows.length > 1 ? 'pt-2.5 border-t-2 border-[#1E293B]' : ''}`}
+                  className={`flex justify-between gap-3 font-black text-[#1E293B] text-sm ${totalsRows.length > 1 ? 'pt-2.5 border-t-2 border-[#1E293B]' : ''}`}
                 >
                   <span className="uppercase tracking-wider">{row.label}</span>
-                  <span>{fmtMoney(row.amount ?? 0)}</span>
+                  <span className="whitespace-nowrap">{fmtMoney(row.amount ?? 0)}</span>
                 </div>
               ) : (
                 <div key={`${row.kind}-${row.label}`} className="flex justify-between text-xs font-bold text-[#475569]">

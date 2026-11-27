@@ -3,6 +3,7 @@ import type { Organization, Sale } from '../../types/api'
 import type { ReceiptSetting } from '../../types/receiptSetting'
 import { resolveBackendUrl } from '../../lib/url'
 import { buildSaleTotalsView } from '../../lib/saleVatBreakdown'
+import { invoiceTitle, originInvoiceNumber } from '../../lib/invoiceType'
 
 const s = StyleSheet.create({
   page: {
@@ -164,6 +165,9 @@ export default function SalePdf({ sale, organization, receiptSetting, dgiQrDataU
   // Totaux : Total HT, TVA par groupe, remise, AIB, Total TTC (même détail que le ticket de la caisse).
   // Le total est la valeur enregistrée en base ; le repli (vieilles ventes sans total) est dans le module.
   const { rows: totalsRows } = buildSaleTotalsView(sale)
+  // Facture, avoir ou rachat : titre, et facture d'origine rappelée sur un avoir ou un rachat.
+  const docTitle = invoiceTitle(sale.type_facture)
+  const originNumber = originInvoiceNumber(sale.type_facture, sale.last_invoice_number)
 
   const saleDateTime = sale.sale_date ?? sale.created_at
 
@@ -179,9 +183,10 @@ export default function SalePdf({ sale, organization, receiptSetting, dgiQrDataU
         {/* ── header ── */}
         <View style={s.headerBlock}>
           <View>
-            <Text style={s.title}>FACTURE</Text>
+            <Text style={s.title}>{docTitle.toUpperCase()}</Text>
             <Text style={s.invoiceDate}>DATE : {fmtDateOnly(saleDateTime)}</Text>
-            <Text style={s.invoiceNum}>FACTURE N° : {invoiceNumber}</Text>
+            <Text style={s.invoiceNum}>{docTitle.toUpperCase()} N° : {invoiceNumber}</Text>
+            {originNumber && <Text style={s.invoiceNum}>FACTURE D'ORIGINE : {originNumber}</Text>}
             {sale.store && (
               <Text style={s.storeName}>MAGASIN : {sale.store.name}</Text>
             )}
@@ -285,7 +290,10 @@ export default function SalePdf({ sale, organization, receiptSetting, dgiQrDataU
                   row.kind === 'total' ? (
                     // Dernière ligne de la facture : « Total TTC », en gros (rien après).
                     <View key={row.kind} style={totalsRows.length > 1 ? [s.finNetRow, s.finGrandTotalBorder] : s.finNetRow}>
-                      <Text style={s.finNetLabel}>{row.label}</Text>
+                      {/* Un libellé long (« Montant à rembourser ») passe à la ligne au lieu de chevaucher le montant. */}
+                      <View style={{ flex: 1, paddingRight: 8 }}>
+                        <Text style={s.finNetLabel}>{row.label}</Text>
+                      </View>
                       <Text style={s.finNetValue}>{fmt(row.amount ?? 0)} XOF</Text>
                     </View>
                   ) : (
