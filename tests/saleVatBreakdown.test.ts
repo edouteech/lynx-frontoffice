@@ -102,6 +102,29 @@ test('remise : lignes NETTES (vente récente) -> remise rappelée sans être sou
   assertAdds(rows)
 })
 
+test('remise récente : libellé « Remise (10%) » avec le montant enregistré, sans signe moins (déjà dans les prix)', () => {
+  const lines = [lineB(1062, { unitPriceHt: 900 }), lineB(1062, { unitPriceHt: 900 })]
+  const { rows } = buildTotalsView(lines, { total: 2124, totalHt: 1800, discount: 236, discountPercentage: '10.00' })
+  assert.deepEqual(rowsOf(rows, 'discount_included').map((r) => [r.label, r.amount]), [['Remise (10%)', 236]])
+})
+
+test('remise connue seulement par son pourcentage (caisse du 03/09 au 21/10/2026) : libellé seul, aucun montant calculé', () => {
+  const lines = [lineB(1062, { unitPriceHt: 900 }), lineB(1062, { unitPriceHt: 900 })]
+  const { rows, total } = buildTotalsView(lines, { total: 2124, totalHt: 1800, discount: null, discountPercentage: 10 })
+  assert.deepEqual(rowsOf(rows, 'discount_included').map((r) => [r.label, r.amount]), [['Remise (10%)', null]])
+  assert.equal(total, 2124)
+  assertAdds(rows)
+})
+
+test('ni montant ni pourcentage de remise : aucune ligne de remise', () => {
+  const lines = [lineB(1180, { unitPriceHt: 1000 })]
+  for (const sale of [{ discount: null, discountPercentage: 0 }, { discount: 0, discountPercentage: '0.00' }, {}]) {
+    const { rows } = buildTotalsView(lines, { total: 1180, totalHt: 1000, ...sale })
+    assert.equal(rowsOf(rows, 'discount_included').length, 0)
+    assert.equal(rowsOf(rows, 'discount').length, 0)
+  }
+})
+
 test('frais supplémentaires : inclus dans le HT (sans TVA), simple rappel', () => {
   const { rows } = buildTotalsView([lineB(1180, { unitPriceHt: 1000 })], { total: 1680, totalHt: 1500, extraFees: 500 })
   assert.equal(amount(rows, 'vat'), 180)

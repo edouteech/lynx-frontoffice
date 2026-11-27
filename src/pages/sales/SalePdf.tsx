@@ -286,15 +286,17 @@ export default function SalePdf({ sale, organization, receiptSetting, dgiQrDataU
                     // Dernière ligne de la facture : « Total TTC », en gros (rien après).
                     <View key={row.kind} style={totalsRows.length > 1 ? [s.finNetRow, s.finGrandTotalBorder] : s.finNetRow}>
                       <Text style={s.finNetLabel}>{row.label}</Text>
-                      <Text style={s.finNetValue}>{fmt(row.amount)} XOF</Text>
+                      <Text style={s.finNetValue}>{fmt(row.amount ?? 0)} XOF</Text>
                     </View>
                   ) : (
                     <View key={`${row.kind}-${row.label}`} style={s.finRow}>
                       <Text style={s.finLabel}>{row.label}</Text>
-                      <Text style={s.finValue}>
-                        {row.kind === 'discount' ? '−' : ''}
-                        {fmt(row.amount)} XOF
-                      </Text>
+                      {row.amount !== null && (
+                        <Text style={s.finValue}>
+                          {row.kind === 'discount' ? '−' : ''}
+                          {fmt(row.amount)} XOF
+                        </Text>
+                      )}
                     </View>
                   ),
                 )}

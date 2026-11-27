@@ -55,8 +55,11 @@ export type TotalsRowKind = 'initial' | 'discount' | 'discount_included' | 'ht' 
 export interface TotalsRow {
   kind: TotalsRowKind
   label: string
-  /** Montant positif ; le signe (remise : « − ») est décidé à l'affichage selon `kind`. */
-  amount: number
+  /**
+   * Montant positif ; le signe (remise : « − ») est décidé à l'affichage selon `kind`.
+   * `null` : rien à chiffrer (remise connue seulement par son pourcentage) : on affiche le libellé seul.
+   */
+  amount: number | null
 }
 
 export interface TotalsView {
@@ -169,7 +172,8 @@ export function buildTotalsView(lines: VatLine[], sale: VatSale): TotalsView {
   const extraFees = num(sale.extraFees)
   const aib = Math.max(0, num(sale.aibAmount))
   const sumTtc = lines.reduce((s, l) => s + num(l.quantity) * num(l.unitPrice), 0)
-  const discountPercentage = num(sale.discountPercentage)
+  // 2 décimales en base : « 10.00 » -> 10, et pas de bruit de virgule flottante dans le libellé.
+  const discountPercentage = Number(num(sale.discountPercentage).toFixed(2))
   const discountLabel = `Remise${discountPercentage > 0 ? ` (${discountPercentage}%)` : ''}`
 
   const hasTotal = sale.total !== undefined && sale.total !== null && num(sale.total) > 0
@@ -190,8 +194,11 @@ export function buildTotalsView(lines: VatLine[], sale: VatSale): TotalsView {
     rows.push({ kind: 'discount', label: discountLabel, amount: sumTtc - itemsPaid })
   } else if (hasTotal) {
     // Lignes nettes : la remise est déjà dans les prix du tableau, on la rappelle sans la soustraire.
+    // Montant enregistré (depuis le 21/10/2026) : on l'affiche. Sinon, si le pourcentage est connu (ventes de la
+    // caisse du 03/09 au 21/10/2026), on affiche le pourcentage seul : jamais de montant déduit ou estimé.
     const stored = num(sale.discount)
-    if (stored > 0) rows.push({ kind: 'discount_included', label: `Dont ${discountLabel.toLowerCase()}`, amount: stored })
+    if (stored > 0) rows.push({ kind: 'discount_included', label: discountLabel, amount: stored })
+    else if (discountPercentage > 0) rows.push({ kind: 'discount_included', label: discountLabel, amount: null })
   } else {
     const derived = sumTtc - total + extraFees
     if (derived > 0) rows.push({ kind: 'discount', label: discountLabel, amount: derived })

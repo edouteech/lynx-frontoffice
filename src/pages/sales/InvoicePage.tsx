@@ -298,15 +298,17 @@ export default function InvoicePage() {
                   className={`flex justify-between font-black text-[#1E293B] text-sm ${totalsRows.length > 1 ? 'pt-2.5 border-t-2 border-[#1E293B]' : ''}`}
                 >
                   <span className="uppercase tracking-wider">{row.label}</span>
-                  <span>{fmtMoney(row.amount)}</span>
+                  <span>{fmtMoney(row.amount ?? 0)}</span>
                 </div>
               ) : (
                 <div key={`${row.kind}-${row.label}`} className="flex justify-between text-xs font-bold text-[#475569]">
                   <span>{row.label}</span>
-                  <span>
-                    {row.kind === 'discount' ? '-' : ''}
-                    {fmtMoney(row.amount)}
-                  </span>
+                  {row.amount !== null && (
+                    <span>
+                      {row.kind === 'discount' ? '-' : ''}
+                      {fmtMoney(row.amount)}
+                    </span>
+                  )}
                 </div>
               ),
             )}
