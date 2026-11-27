@@ -17,10 +17,17 @@ test('date du boîtier en d/m/Y H:i:s, Y-m-d H:i:s ou ISO 8601 : convertie en ch
   for (const dt of ['25/11/2026 14:30:00', '2026-11-25 14:30:00', '2026-11-25T14:30:00', '2026-11-25T14:30:00.000Z']) {
     assert.equal(
       dgiQrValue(`12,4,FV,${dt},EM01234567,3202510770133,${sig}`),
-      'F;EM01234567;ABCD-EFGH;3202510770133;20261125143000',
+      'F;EM01234567;ABCDEFGH;3202510770133;20261125143000',
       dt,
     )
   }
+})
+
+test('signature groupée avec tirets ou en minuscules : le QR la porte sans tirets, en majuscules', () => {
+  assert.equal(
+    dgiQrValue('12,4,FV,20261125143000,EM01234567,3202510770133,abcd-efgh-ijkl-mnop-qrst-uvwx'),
+    'F;EM01234567;ABCDEFGHIJKLMNOPQRSTUVWX;3202510770133;20261125143000',
+  )
 })
 
 test('date du boîtier illisible : on prend la date enregistrée par l\'API, sinon pas de QR (jamais un QR faux)', () => {

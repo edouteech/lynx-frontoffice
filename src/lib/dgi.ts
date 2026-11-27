@@ -47,5 +47,8 @@ export function dgiQrValue(codeDgi: string | null | undefined, dgiDate?: string 
   const [, , , dt, nim, ifu, signature] = parts
   const date = qrDateDigits(dt) ?? qrDateDigits(dgiDate)
 
-  return date === null ? null : `F;${nim};${signature};${ifu};${date}`
+  // Le QR officiel porte la signature sans tirets, en majuscules (même règle que l'API, McfCodeParser::qrPayload).
+  const compactSignature = signature.replace(/[-\s]/g, '').toUpperCase()
+
+  return date === null ? null : `F;${nim};${compactSignature};${ifu};${date}`
 }
