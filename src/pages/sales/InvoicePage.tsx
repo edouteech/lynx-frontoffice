@@ -6,6 +6,7 @@ import { fetchSale } from '../../api/sales'
 import { fetchReceiptSetting } from '../../api/receiptSetting'
 import { getApiErrorMessage } from '../../lib/apiError'
 import { dgiQrValue } from '../../lib/dgi'
+import { buildSaleTotalsView } from '../../lib/saleVatBreakdown'
 import { useAuth } from '../../contexts/useAuth'
 import { resolveBackendUrl } from '../../lib/url'
 import type { Sale } from '../../types/api'
@@ -154,10 +155,8 @@ export default function InvoicePage() {
   }
 
   const items = sale.items ?? []
-  const subtotal = items.reduce((acc, item) => acc + item.quantity * item.unit_price, 0)
-  const extraFees = sale.extra_fees ?? 0
-  const total = sale.total ?? (subtotal * (1 - (sale.discount_percentage ?? 0) / 100) + extraFees)
-  const discount = subtotal - total + extraFees
+  // Totaux : Total HT, TVA par groupe, remise, AIB, Total TTC (même détail que le ticket de la caisse).
+  const { rows: totalsRows } = buildSaleTotalsView(sale)
   const invoiceNumber = sale.invoice_number ?? `#${String(sale.id).padStart(4, '0')}`
 
   const logoUrl = receiptSetting?.printed_receipt_logo_data_url
@@ -291,26 +290,26 @@ export default function InvoicePage() {
             className="w-[290px] border border-[#E2E8F0] p-4 space-y-2.5"
             style={{ backgroundColor: '#FAFAFA' }}
           >
-            {discount > 0 && (
-              <div className="flex justify-between text-xs font-bold text-[#475569]">
-                <span>Remise{sale.discount_percentage ? ` (${sale.discount_percentage}%)` : ''}</span>
-                <span>-{fmtMoney(discount)}</span>
-              </div>
+            {totalsRows.map((row) =>
+              row.kind === 'total' ? (
+                // Dernière ligne de la facture : « Total TTC », en gros (rien après).
+                <div
+                  key={row.kind}
+                  className={`flex justify-between font-black text-[#1E293B] text-sm ${totalsRows.length > 1 ? 'pt-2.5 border-t-2 border-[#1E293B]' : ''}`}
+                >
+                  <span className="uppercase tracking-wider">{row.label}</span>
+                  <span>{fmtMoney(row.amount)}</span>
+                </div>
+              ) : (
+                <div key={`${row.kind}-${row.label}`} className="flex justify-between text-xs font-bold text-[#475569]">
+                  <span>{row.label}</span>
+                  <span>
+                    {row.kind === 'discount' ? '-' : ''}
+                    {fmtMoney(row.amount)}
+                  </span>
+                </div>
+              ),
             )}
-            {extraFees > 0 && (
-              <div className="flex justify-between text-xs font-bold text-[#475569]">
-                <span>Frais supplémentaires</span>
-                <span>+{fmtMoney(extraFees)}</span>
-              </div>
-            )}
-            <div className="flex justify-between text-xs font-bold text-[#475569] pb-2.5 border-b-2 border-[#1E293B]">
-              <span className="uppercase">Total</span>
-              <span>{fmtMoney(total)}</span>
-            </div>
-            <div className="flex justify-between font-black text-[#1E293B] text-sm pt-1">
-              <span className="uppercase tracking-wider">Net à payer</span>
-              <span>{fmtMoney(total)}</span>
-            </div>
           </div>
         </div>
 

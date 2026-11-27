@@ -2,6 +2,7 @@ import { Document, Page, StyleSheet, Text, View, Image } from '@react-pdf/render
 import type { Organization, Sale } from '../../types/api'
 import type { ReceiptSetting } from '../../types/receiptSetting'
 import { resolveBackendUrl } from '../../lib/url'
+import { buildSaleTotalsView } from '../../lib/saleVatBreakdown'
 
 const s = StyleSheet.create({
   page: {
@@ -73,7 +74,7 @@ const s = StyleSheet.create({
   finRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
   finLabel: { fontSize: 10, color: '#475569', fontFamily: 'Helvetica-Bold' },
   finValue: { fontSize: 10, color: '#475569', fontFamily: 'Helvetica-Bold', textAlign: 'right' },
-  finTotalContainer: { borderBottomWidth: 1.5, borderBottomColor: '#1E293B', paddingBottom: 10, marginBottom: 10 },
+  finGrandTotalBorder: { borderTopWidth: 1.5, borderTopColor: '#1E293B', paddingTop: 8, marginTop: 6 },
   finNetRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
   finNetLabel: { fontSize: 13, fontFamily: 'Helvetica-Bold', color: '#1E293B', textTransform: 'uppercase', letterSpacing: 0.5 },
   finNetValue: { fontSize: 13, fontFamily: 'Helvetica-Bold', color: '#1E293B', textAlign: 'right' },
@@ -160,14 +161,9 @@ export default function SalePdf({ sale, organization, receiptSetting, dgiQrDataU
   const items = sale.items ?? []
   const invoiceNumber = sale.invoice_number ?? `#${String(sale.id).padStart(4, '0')}`
 
-  const subtotal = items.reduce((s, i) => s + i.quantity * i.unit_price, 0)
-  const extraFees = sale.extra_fees ?? 0
-  // sale.total = valeur enregistrée en base, fiable. On ne recalcule que si absent (repli,
-  // vieilles ventes) — jamais quand le back nous l'a fourni.
-  const netAPayer = sale.total ?? (subtotal * (1 - (sale.discount_percentage ?? 0) / 100) + extraFees)
-  // Le montant de remise affiché est dérivé du total réel, pas recalculé depuis le
-  // pourcentage (qui n'a que 2 décimales en base et ferait dériver l'addition).
-  const discountAmount = subtotal - netAPayer + extraFees
+  // Totaux : Total HT, TVA par groupe, remise, AIB, Total TTC (même détail que le ticket de la caisse).
+  // Le total est la valeur enregistrée en base ; le repli (vieilles ventes sans total) est dans le module.
+  const { rows: totalsRows } = buildSaleTotalsView(sale)
 
   const saleDateTime = sale.sale_date ?? sale.created_at
 
@@ -285,28 +281,23 @@ export default function SalePdf({ sale, organization, receiptSetting, dgiQrDataU
             {/* ── financial summary ── */}
             <View style={s.financialContainer}>
               <View style={s.financialBox}>
-                {discountAmount > 0 && (
-                  <View style={s.finRow}>
-                    <Text style={s.finLabel}>Remise{sale.discount_percentage ? ` (${sale.discount_percentage}%)` : ''}</Text>
-                    <Text style={s.finValue}>−{fmt(discountAmount)} XOF</Text>
-                  </View>
+                {totalsRows.map((row) =>
+                  row.kind === 'total' ? (
+                    // Dernière ligne de la facture : « Total TTC », en gros (rien après).
+                    <View key={row.kind} style={totalsRows.length > 1 ? [s.finNetRow, s.finGrandTotalBorder] : s.finNetRow}>
+                      <Text style={s.finNetLabel}>{row.label}</Text>
+                      <Text style={s.finNetValue}>{fmt(row.amount)} XOF</Text>
+                    </View>
+                  ) : (
+                    <View key={`${row.kind}-${row.label}`} style={s.finRow}>
+                      <Text style={s.finLabel}>{row.label}</Text>
+                      <Text style={s.finValue}>
+                        {row.kind === 'discount' ? '−' : ''}
+                        {fmt(row.amount)} XOF
+                      </Text>
+                    </View>
+                  ),
                 )}
-                {extraFees > 0 && (
-                  <View style={s.finRow}>
-                    <Text style={s.finLabel}>Frais supplémentaires</Text>
-                    <Text style={s.finValue}>+{fmt(extraFees)} XOF</Text>
-                  </View>
-                )}
-                <View style={s.finTotalContainer}>
-                  <View style={s.finRow}>
-                    <Text style={[s.finLabel, { textTransform: 'uppercase' }]}>Total</Text>
-                    <Text style={s.finValue}>{fmt(netAPayer)} XOF</Text>
-                  </View>
-                </View>
-                <View style={s.finNetRow}>
-                  <Text style={s.finNetLabel}>NET À PAYER</Text>
-                  <Text style={s.finNetValue}>{fmt(netAPayer)} XOF</Text>
-                </View>
               </View>
             </View>
           </View>
