@@ -419,6 +419,8 @@ export interface Product {
   stocks?: ProductStock[]
   composite_items?: CompositeProductItem[]
   supplements?: ProductSupplement[]
+  /** Options (choix unique) activées pour ce produit. */
+  options?: Option[]
 }
 
 export interface ProductStorePrice {
@@ -540,6 +542,8 @@ export interface Sale {
   status: 'draft' | 'confirmed' | 'cancelled'
   type_facture?: string | null
   code_dgi?: string | null
+  /** Origine de la normalisation : serveur (e-MECeF cloud) ou boîtier MCF physique de la caisse. */
+  normalization_source?: 'api' | 'mcf_device' | null
   periode_w?: string | null
   dgi_status?: 'sent' | 'failed' | null
   dgi_uid?: string | null
