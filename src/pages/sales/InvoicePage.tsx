@@ -35,15 +35,6 @@ function fmtDgiDateTime(d: string | null | undefined): string | null {
   return `${day}/${mo}/${y} ${h}:${mi}:${s}`
 }
 
-function paymentSummary(sale: Sale): string | null {
-  if (sale.payments && sale.payments.length > 1) {
-    return sale.payments
-      .map(p => `${p.payment_method_name ?? 'Moyen #' + p.payment_method_id} (${fmtMoney(p.amount)})`)
-      .join(' + ')
-  }
-  return sale.payment_method?.name ?? null
-}
-
 const PRINT_STYLES = `
   @media print {
     @page {
@@ -322,32 +313,6 @@ export default function InvoicePage() {
 
         {/* Pied de facture calé en bas de la feuille A4 */}
         <div className="invoice-footer px-10 mt-auto pb-10 flex flex-col justify-end">
-          {(paymentSummary(sale) || sale.cash_register) && (
-            <div className="mb-5 flex gap-8 text-xs text-[#475569]">
-              {paymentSummary(sale) && (
-                <div>
-                  <span className="font-bold text-[#1E293B]">Paiement : </span>
-                  {paymentSummary(sale)}
-                </div>
-              )}
-              {sale.cash_register && (
-                <div>
-                  <span className="font-bold text-[#1E293B]">Caisse : </span>
-                  {sale.cash_register.name}
-                </div>
-              )}
-            </div>
-          )}
-
-          {sale.note && (
-            <div
-              className="mb-5 border border-[#E2E8F0] px-4 py-3 text-xs text-[#475569] italic"
-              style={{ backgroundColor: '#F8FAFC' }}
-            >
-              {sale.note}
-            </div>
-          )}
-
           {sale.code_dgi && (
             <div className="mb-5 flex items-center gap-5 border-t border-[#E2E8F0] pt-4">
               {/* QR officiel « F;NIM;SIG;IFU;DT » (reconstruit pour un code de boîtier MCF), correction d'erreur M. */}
