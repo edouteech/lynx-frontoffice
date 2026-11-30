@@ -20,8 +20,8 @@ import {
 import type { CreateSalePayload } from '../../api/sales'
 
 import { dgiQrValue, isBeninCountry } from '../../lib/dgi'
-import { computeSale, freezeDiscounts } from '../../lib/saleCalc'
-import type { CalcLineInput, GlobalDiscount, LineDiscount } from '../../lib/saleCalc'
+import { AIB_PERCENT_CHOICES, computeSale, freezeDiscounts } from '../../lib/saleCalc'
+import type { AibPercent, CalcLineInput, GlobalDiscount, LineDiscount } from '../../lib/saleCalc'
 import { activeReductions, findReductionByCode, isGlobalReduction, reductionAppliesToProduct } from '../../lib/reductions'
 import type { ReductionLike } from '../../lib/reductions'
 import { emptyExtras, extrasUnitPrice } from '../../lib/lineExtras'
@@ -268,8 +268,8 @@ export default function SaleForm() {
 
   const [discountPct, setDiscountPct] = useState('0')
 
-  // AIB (Bénin) : 1 % ou 5 %, choisi à CHAQUE vente comme à l'encaissement de la caisse.
-  const [aibPercentChoice, setAibPercentChoice] = useState<1 | 5>(1)
+  // AIB (Bénin) : 1 %, 3 % ou 5 %, choisi à CHAQUE vente comme à l'encaissement de la caisse.
+  const [aibPercentChoice, setAibPercentChoice] = useState<Exclude<AibPercent, 0>>(1)
 
   // Remises avancées (création), comme la caisse : remise par ligne, remise globale en % ou en montant,
   // remises enregistrées et code promo. Personnalisation d'une ligne : suppléments, option, commentaire.
@@ -1037,7 +1037,7 @@ export default function SaleForm() {
   const calc = computeSale(calcLines, {
     benin:          isBeninOrg,
     globalDiscount: globalDiscountSpec,
-    // Client « AIB » au Bénin : taux choisi pour cette vente (1 % ou 5 %), comme la caisse.
+    // Client « AIB » au Bénin : taux choisi pour cette vente (1 %, 3 % ou 5 %), comme la caisse.
     aibPercent:     isBeninOrg && calcCustomer?.aib ? aibPercentChoice : 0,
     extraFees:      parseFloat(extraFees) || 0,
   })
@@ -1521,7 +1521,7 @@ export default function SaleForm() {
 
           discount:             calc.discount,
 
-          // Même code AIB que la caisse ('1' ou '5') : c'est lui que l'API transmet à la DGI.
+          // Même code AIB que la caisse ('1', '3' ou '5') : c'est lui que l'API transmet à la DGI.
           customer_aib:         calc.aib_amount !== null ? String(aibPercentChoice) : undefined,
 
           aib_rate:             calc.aib_rate,
@@ -3568,12 +3568,15 @@ export default function SaleForm() {
 
                       <select
                         value={aibPercentChoice}
-                        onChange={e => setAibPercentChoice(e.target.value === '5' ? 5 : 1)}
+                        onChange={e => setAibPercentChoice(
+                          AIB_PERCENT_CHOICES.find(p => String(p) === e.target.value) ?? 1,
+                        )}
                         className="rounded border border-gray-300 bg-white px-1.5 py-0.5 text-xs"
                         aria-label="Taux d'AIB"
                       >
-                        <option value={1}>1 %</option>
-                        <option value={5}>5 %</option>
+                        {AIB_PERCENT_CHOICES.map(p => (
+                          <option key={p} value={p}>{p} %</option>
+                        ))}
                       </select>
 
                     </span>

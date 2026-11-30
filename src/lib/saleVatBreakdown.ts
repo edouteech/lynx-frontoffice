@@ -35,9 +35,9 @@ export interface VatSale {
   /** Total HT enregistré (frais compris) ; 0 ou absent sur les anciennes ventes. */
   totalHt?: number | string | null
   aibAmount?: number | string | null
-  /** 0.01 ou 0.05 (comme la caisse). */
+  /** 0.01, 0.03 ou 0.05 (comme la caisse). */
   aibRate?: number | string | null
-  /** Valeur historique de la vente : '1' pour AIB à 1 %, sinon 5 %. */
+  /** Valeur historique de la vente : '1' pour AIB à 1 %, '3' pour 3 %, sinon 5 %. */
   customerAib?: string | boolean | null
   extraFees?: number | string | null
   /** Remise totale enregistrée (TTC). */
@@ -159,11 +159,12 @@ function computeGroups(
   }
 }
 
-/** Pourcentage d'AIB à afficher : taux enregistré, sinon la valeur historique du client (1 % ou 5 %). */
+/** Pourcentage d'AIB à afficher : taux enregistré, sinon la valeur historique du client (1 %, 3 % ou 5 %). */
 function aibPercent(sale: VatSale): number {
   const rate = num(sale.aibRate)
   if (rate > 0) return Math.round(rate * 100)
-  return String(sale.customerAib ?? '') === '1' ? 1 : 5
+  const code = String(sale.customerAib ?? '')
+  return code === '1' ? 1 : code === '3' ? 3 : 5
 }
 
 /**

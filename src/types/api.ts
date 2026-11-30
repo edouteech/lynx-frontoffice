@@ -558,7 +558,7 @@ export interface Sale {
   total_ht?: number
   /** Remise totale TTC enregistrée (peut être absente sur les anciennes ventes). */
   discount?: number | null
-  /** AIB (Bénin) : montant et taux (0.01 ou 0.05) enregistrés ; le total les inclut. */
+  /** AIB (Bénin) : montant et taux (0.01, 0.03 ou 0.05) enregistrés ; le total les inclut. */
   aib_amount?: number | null
   aib_rate?: number | null
   paid_amount?: number
@@ -570,7 +570,7 @@ export interface Sale {
   customer_phone?: string | null
   customer_tax_id?: string | null
   customer_ifu?: string | null
-  // L'API renvoie '1' (AIB 1 %) ou '5' ; le type historique booléen est conservé tel quel.
+  // L'API renvoie '1' (AIB 1 %), '3' ou '5' ; le type historique booléen est conservé tel quel.
   customer_aib?: boolean | string | null
   seller_name?: string | null
   cashier_name?: string | null

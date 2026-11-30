@@ -10,8 +10,8 @@
  *    dérive d'arrondi) ;
  *  - Bénin uniquement : arrondi au franc SUPÉRIEUR du prix net TTC et HT de chaque ligne envoyée, du
  *    total, du total HT, de la remise et de l'AIB. Autres pays : aucun arrondi ;
- *  - AIB (Bénin) : arrondi de (total HT non arrondi × 1 % ou 5 %) ; total = arrondi du total + AIB.
- *    Base HT confirmée le 2026-11-20 : sur ce point le web s'écarte de la caisse tant qu'elle calcule sur le TTC ;
+ *  - AIB (Bénin) : arrondi de (total HT non arrondi × 1 %, 3 % ou 5 %) ; total = arrondi du total + AIB.
+ *    Base HT confirmée le 2026-11-20, appliquée aussi par la caisse depuis (computeCheckoutAibAmount) ;
  *  - frais supplémentaires (propres au web) : ajoutés au total, sans TVA et hors remise.
  *
  * Ce module est volontairement sans dépendance : il est vérifié par tests/saleCalc.test.ts
@@ -42,6 +42,14 @@ export interface CalcLineInput {
   discount?: LineDiscount | null
 }
 
+/** Taux d'AIB proposés au Bénin (en %), comme la caisse ; 0 = pas d'AIB. */
+export type AibPercent = 0 | 1 | 3 | 5
+
+/** Taux d'AIB choisissables pour une vente, dans l'ordre d'affichage. */
+export const AIB_PERCENT_CHOICES = [1, 3, 5] as const satisfies readonly AibPercent[]
+
+const AIB_RATES: Record<AibPercent, number | null> = { 0: null, 1: 0.01, 3: 0.03, 5: 0.05 }
+
 export interface CalcOptions {
   /** Organisation du Bénin : active les arrondis au franc supérieur. */
   benin: boolean
@@ -49,8 +57,8 @@ export interface CalcOptions {
   discountPct?: number
   /** Remise globale (pourcentage ou montant). Elle remplace les remises de ligne, comme dans la caisse. */
   globalDiscount?: GlobalDiscount | null
-  /** Taux d'AIB en pourcentage : 0 (aucun), 1 ou 5. */
-  aibPercent?: 0 | 1 | 5
+  /** Taux d'AIB en pourcentage : 0 (aucun), 1, 3 ou 5. */
+  aibPercent?: AibPercent
   /** Frais supplémentaires (sans TVA, hors remise). */
   extraFees?: number
 }
@@ -156,7 +164,7 @@ export function computeSale(lines: CalcLineInput[], options: CalcOptions): CalcR
   // Les frais sont ajoutés avant l'arrondi et l'AIB : ils font partie de ce que le client paie.
   const payable = cartTotal + extraFees
   const payableHt = cartTotalHt + extraFees // les frais n'ont pas de TVA : ils comptent tels quels dans le HT
-  const aibRate = aibPercent === 1 ? 0.01 : aibPercent === 5 ? 0.05 : null
+  const aibRate = AIB_RATES[aibPercent] ?? null
   // L'AIB se calcule sur le montant HORS TAXE (confirmé le 2026-11-20), pas sur le TTC.
   const aibAmount = aibRate === null ? null : beninCeil(payableHt * aibRate)
 
