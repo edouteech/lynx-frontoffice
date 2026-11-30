@@ -96,7 +96,7 @@ export interface CreateSalePayload {
   total_ht?: number | null
   /** Montant de la remise (TTC), calculé côté client comme la caisse. */
   discount?: number | null
-  /** Code AIB du client pour cette vente : '1' ou '5' (transmis à la DGI). */
+  /** Code AIB du client pour cette vente : '1', '3' ou '5' (transmis à la DGI). */
   customer_aib?: string | null
   aib_rate?: number | null
   aib_amount?: number | null

@@ -68,6 +68,13 @@ test('AIB 5 % : pourcentage lu du taux enregistré, sinon de la valeur historiqu
   assert.equal(rowsOf(buildTotalsView(lines, sale).rows, 'aib')[0].label, 'AIB (5%)')
 })
 
+test('AIB 3 % : lu du taux enregistré, sinon du code client « 3 »', () => {
+  const sale = { total: 1210, totalHt: 1000, aibAmount: 30 }
+  const lines = [lineB(1180, { unitPriceHt: 1000 })]
+  assert.equal(rowsOf(buildTotalsView(lines, { ...sale, aibRate: 0.03 }).rows, 'aib')[0].label, 'AIB (3%)')
+  assert.equal(rowsOf(buildTotalsView(lines, { ...sale, customerAib: '3' }).rows, 'aib')[0].label, 'AIB (3%)')
+})
+
 test("arrondis : trois lignes à 100 TTC, le HT arrondi au franc supérieur ne casse pas l'addition", () => {
   // HT réel de chaque ligne 84,745 ; TVA brute 45,76 -> 46 ; HT enregistré arrondi au supérieur 255 -> TVA = 300 − 255 = 45.
   const lines = [lineB(100), lineB(100), lineB(100)]
