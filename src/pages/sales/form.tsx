@@ -1129,11 +1129,28 @@ export default function SaleForm() {
     setExtrasModalFor(null)
   }
 
-  const discount = isEdit ? subtotal * (parseFloat(discountPct) || 0) / 100 : calc.discount
+  // Vente confirmée : on affiche les chiffres ENREGISTRÉS, sans rien recalculer. Ses lignes portent
+  // des prix déjà nets de remise (DGI) : réappliquer `discount_percentage` (calculé sur le brut)
+  // comptait la remise deux fois (ex. 40 000 − 10 000 = 30 000 affiché 22 500).
+  const storedSale = isEdit && isConfirmed && currentSale?.total != null ? currentSale : null
+  const storedTotal = Number(storedSale?.total ?? 0)
+  const storedAib = Number(storedSale?.aib_amount ?? 0)
+  const storedExtra = Number(storedSale?.extra_fees ?? 0)
+  const storedPct = Number(storedSale?.discount_percentage ?? 0)
+  // Anciennes ventes sans `discount` : remise déduite du % rapporté au total, comme les stats de l'API.
+  const storedDiscount = storedSale?.discount != null
+    ? Number(storedSale.discount)
+    : storedPct > 0 && storedPct < 100 ? (storedTotal - storedAib - storedExtra) * storedPct / (100 - storedPct) : 0
 
-  const aibAmount = isEdit ? 0 : (calc.aib_amount ?? 0)
+  // Brouillon en modification : calcul historique inchangé.
+  const discount = storedSale ? storedDiscount : isEdit ? subtotal * (parseFloat(discountPct) || 0) / 100 : calc.discount
 
-  const total    = isEdit ? subtotal - discount + (parseFloat(extraFees) || 0) : calc.total
+  const aibAmount = storedSale ? storedAib : isEdit ? 0 : (calc.aib_amount ?? 0)
+
+  const total    = storedSale ? storedTotal : isEdit ? subtotal - discount + (parseFloat(extraFees) || 0) : calc.total
+
+  // Sous-total affiché : le brut avant remise (total − AIB − frais + remise) pour une vente confirmée.
+  const displaySubtotal = storedSale ? storedTotal - storedAib - storedExtra + storedDiscount : subtotal
 
   // ── Paiement par solde client ("Compte client") ───────────────────────────
   const customerAccountPaymentsEnabled = generalSetting?.customer_account_payments ?? false
@@ -3530,7 +3547,7 @@ export default function SaleForm() {
 
                   <span>Sous-total</span>
 
-                  <span className="font-medium">{subtotal.toLocaleString('fr-FR')} CFA</span>
+                  <span className="font-medium">{displaySubtotal.toLocaleString('fr-FR')} CFA</span>
 
                 </div>
 
@@ -3566,6 +3583,9 @@ export default function SaleForm() {
 
                       AIB
 
+                      {storedSale ? (
+                        storedSale.aib_rate != null && <span className="text-xs">{Number(storedSale.aib_rate) * 100} %</span>
+                      ) : (
                       <select
                         value={aibPercentChoice}
                         onChange={e => setAibPercentChoice(
@@ -3578,6 +3598,7 @@ export default function SaleForm() {
                           <option key={p} value={p}>{p} %</option>
                         ))}
                       </select>
+                      )}
 
                     </span>
 
