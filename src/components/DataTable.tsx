@@ -64,6 +64,8 @@ export interface DataTableProps<T extends object> {
   loading?: boolean
   searchable?: boolean
   searchPlaceholder?: string
+  /** Champs cherchés en plus des colonnes affichées (ex. la référence « sku »). */
+  searchKeys?: string[]
   /** Si fourni, la recherche est déléguée au serveur (debounce ~300ms) au lieu de filtrer `data` localement. */
   onSearch?: (query: string) => void
   customFilters?: ReactNode
@@ -119,6 +121,8 @@ function actionClass(variant: Action<never>['variant']) {
   }
 }
 
+const NO_KEYS: string[] = []
+
 export default function DataTable<T extends object>({
   data,
   columns,
@@ -126,6 +130,7 @@ export default function DataTable<T extends object>({
   loading = false,
   searchable = true,
   searchPlaceholder = 'Rechercher…',
+  searchKeys = NO_KEYS,
   onSearch,
   customFilters,
   title,
@@ -174,11 +179,8 @@ export default function DataTable<T extends object>({
     if (searchTerm && !onSearch) {
       const q = searchTerm.toLowerCase()
       result = result.filter((item) =>
-        columns.some((col) => {
-          const v = getNestedValue(
-            item as Record<string, unknown>,
-            String(col.key)
-          )
+        [...columns.map((col) => String(col.key)), ...searchKeys].some((key) => {
+          const v = getNestedValue(item as Record<string, unknown>, key)
           return v?.toString().toLowerCase().includes(q)
         })
       )
@@ -198,7 +200,7 @@ export default function DataTable<T extends object>({
     }
 
     return result
-  }, [data, searchTerm, onSearch, sortColumn, sortDirection, columns])
+  }, [data, searchTerm, onSearch, sortColumn, sortDirection, columns, searchKeys])
 
   const isServer = !!serverPagination
   const totalItems = processed.length
@@ -350,11 +352,8 @@ export default function DataTable<T extends object>({
         if (searchTerm && !onSearch) {
           const q = searchTerm.toLowerCase()
           allItems = allItems.filter((item) =>
-            columns.some((col) => {
-              const v = getNestedValue(
-                item as Record<string, unknown>,
-                String(col.key)
-              )
+            [...columns.map((col) => String(col.key)), ...searchKeys].some((key) => {
+              const v = getNestedValue(item as Record<string, unknown>, key)
               return v?.toString().toLowerCase().includes(q)
             })
           )

@@ -4,6 +4,7 @@ import { api } from "./apiClient";
 
 export interface SalesByItem {
   product: string;
+  sku: string | null;
   quantity_sold: number;
   total_cost: number;
   total_cost_ht: number;

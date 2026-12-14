@@ -271,7 +271,7 @@ export default function PurchaseOrderForm({ isCentral = false }: Props) {
     if (!searchQuery) return true
     const q = searchQuery.toLowerCase()
     return searchBy === 'name'
-      ? i.product_name.toLowerCase().includes(q)
+      ? i.product_name.toLowerCase().includes(q) || (i.product_sku ?? '').toLowerCase().includes(q)
       : (i.product_category ?? '').toLowerCase().includes(q)
   })
 

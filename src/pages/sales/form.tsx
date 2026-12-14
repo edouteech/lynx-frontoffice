@@ -1003,7 +1003,7 @@ export default function SaleForm() {
 
     return searchBy === 'name'
 
-      ? i.product_name.toLowerCase().includes(q)
+      ? i.product_name.toLowerCase().includes(q) || (i.product_sku ?? '').toLowerCase().includes(q)
 
       : (i.product_category ?? '').toLowerCase().includes(q)
 

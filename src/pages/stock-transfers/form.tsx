@@ -225,7 +225,7 @@ export default function StockTransferForm() {
       }))
 
   const filteredDisplay = searchQuery
-    ? displayItems.filter(i => i.product_name.toLowerCase().includes(searchQuery.toLowerCase()) || (i.product_category ?? '').toLowerCase().includes(searchQuery.toLowerCase()))
+    ? displayItems.filter(i => i.product_name.toLowerCase().includes(searchQuery.toLowerCase()) || (i.product_sku ?? '').toLowerCase().includes(searchQuery.toLowerCase()) || (i.product_category ?? '').toLowerCase().includes(searchQuery.toLowerCase()))
     : displayItems
 
   // Validation : stock source insuffisant

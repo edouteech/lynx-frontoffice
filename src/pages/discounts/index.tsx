@@ -756,7 +756,7 @@ export default function DiscountsIndex() {
                     ) : (
                       <div className="space-y-0.5">
                         {(() => {
-                          const filtered = productList.filter(p => p.name.toLowerCase().includes(productSearch.toLowerCase()))
+                          const filtered = productList.filter(p => [p.name, p.sku].some(v => v?.toLowerCase().includes(productSearch.toLowerCase())))
                           if (filtered.length === 0) return <p className="py-4 text-center text-xs text-gray-400">Aucun article trouvé.</p>
                           return filtered.map((p) => {
                             const checked = selectedProductIds.includes(p.id)
