@@ -14,6 +14,8 @@ export interface GeneralSetting {
   customer_account_payments: boolean
   commission: boolean
   online_articles: boolean
+  /** Activé par les administrateurs de la plateforme, en lecture seule ici. */
+  recipe_import: boolean
   store_cover_image?: string | null
   created_at: string
   updated_at: string
