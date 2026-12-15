@@ -9,7 +9,7 @@ export interface GeneralSetting {
   restaurant_options: boolean
   low_stock_notifications: boolean
   negative_stock_alerts: boolean
-  item_buyback: boolean
+  item_buybacks: boolean
   payment_methods: boolean
   customer_account_payments: boolean
   commission: boolean

@@ -238,6 +238,8 @@ export interface PaymentMethodCategory {
   name: string
   is_available: boolean
   deducts_customer_balance: boolean
+  /** Moyen en espèces : l'argent passe par le tiroir de la caisse (rachat, solde attendu). */
+  is_cash?: boolean
   created_at: string
   updated_at: string
 }
