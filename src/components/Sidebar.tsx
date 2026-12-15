@@ -39,6 +39,7 @@ import {
   Trash2,
   Settings2,
   Globe,
+  HandCoins,
   X,
 } from 'lucide-react'
 import { useAuth } from '../contexts/useAuth'
@@ -152,6 +153,7 @@ const navItems: NavItem[] = [
     icon: ReceiptText,
     children: [
       { id: 'sales', label: 'Ventes', icon: ReceiptText },
+      { id: 'rachats', label: 'Rachats', icon: HandCoins },
       { id: 'customers', label: 'Clients', icon: UserRoundPlus },
     ],
   },
@@ -403,11 +405,17 @@ export default function Sidebar({
         has('cash_register.sales.create_from_backoffice')
       const canCustomers =
         has('admin_panel.stores.manage') || has('admin_panel.customers.manage')
+      // Rachats : droit dédié (ou gestion des magasins) ET option d'entreprise activée.
+      const canBuybacks =
+        (has('admin_panel.stores.manage') || has('admin_panel.sales.buyback')) &&
+        (generalSetting?.item_buybacks ?? false)
 
       return (item.children ?? []).filter((sub) => {
         switch (sub.id) {
           case 'sales':
             return canSales
+          case 'rachats':
+            return canBuybacks
           case 'customers':
             return canCustomers
           default:

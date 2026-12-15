@@ -119,6 +119,21 @@ export interface RefundSalePayload {
   payments: CreateSalePaymentPayload[]
 }
 
+export interface CreateBuybackPayload {
+  cash_register_id: number
+  payment_method_id: number
+  customer_id?: number | null
+  note?: string | null
+  items: { product_id: number; quantity: number; unit_price: number; description?: string | null }[]
+}
+
+// Rachat d'article : l'API fabrique le document RA (HT = TTC, espèces, sans DGI) ; le client web
+// n'envoie que la caisse (session ouverte à nous), le moyen espèces et les articles repris.
+export async function createBuyback(body: CreateBuybackPayload): Promise<Sale> {
+  const { data } = await api.post<Sale>('/sales/buyback', body)
+  return data
+}
+
 // Remboursement TOTAL d'une vente : l'API fabrique elle-même la facture d'avoir à partir de la
 // facture d'origine ; on n'envoie que la caisse (session ouverte à nous) et la répartition par moyen.
 export async function refundSale(id: number | string, body: RefundSalePayload): Promise<Sale> {

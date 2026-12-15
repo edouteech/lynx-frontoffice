@@ -59,6 +59,8 @@ import StockAdjustmentForm from './pages/stock-adjustments/form'
 import StockAdjustmentPrintPage from './pages/stock-adjustments/print'
 import SalesIndex from './pages/sales/index'
 import SaleForm from './pages/sales/form'
+import BuybacksIndex from './pages/buybacks'
+import NewBuybackPage from './pages/buybacks/NewBuybackPage'
 import InvoicePage from './pages/sales/InvoicePage'
 import SalesRecapPage from './pages/rapports/SalesRecapPage'
 import SalesByItemsPage from './pages/rapports/SalesByItemsPage'
@@ -454,6 +456,26 @@ export default function App() {
           element={
             <ProtectedRoute>
               {withLayout(<SalesIndex />)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/rachats"
+          element={
+            <ProtectedRoute>
+              <RequirePermission code={['admin_panel.stores.manage', 'admin_panel.sales.buyback']}>
+                {withLayout(<BuybacksIndex />)}
+              </RequirePermission>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/rachats/nouveau"
+          element={
+            <ProtectedRoute>
+              <RequirePermission code={['admin_panel.stores.manage', 'admin_panel.sales.buyback']}>
+                {withLayout(<NewBuybackPage />)}
+              </RequirePermission>
             </ProtectedRoute>
           }
         />
