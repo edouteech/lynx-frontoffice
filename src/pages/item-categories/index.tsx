@@ -35,6 +35,8 @@ function toColorInputValue(raw: string): string {
 
 export default function ItemCategoriesIndex() {
   const [page, setPage] = useState(1)
+  // Recherche côté serveur (la liste est paginée : un filtre local raterait les autres pages).
+  const [searchQuery, setSearchQuery] = useState('')
   const [paginated, setPaginated] = useState<{
     data: ItemCategory[]
     current_page: number
@@ -56,7 +58,7 @@ export default function ItemCategoriesIndex() {
       setLoading(true)
       setError(null)
       try {
-        const res = await fetchItemCategories(page)
+        const res = await fetchItemCategories(page, false, undefined, searchQuery)
         if (!cancelled) {
           setPaginated({
             data: res.data,
@@ -78,7 +80,7 @@ export default function ItemCategoriesIndex() {
     return () => {
       cancelled = true
     }
-  }, [page])
+  }, [page, searchQuery])
 
   function resetForm() {
     setName('')
@@ -117,7 +119,7 @@ export default function ItemCategoriesIndex() {
       }
       const actionText = editing ? 'modifiée' : 'créée'
       resetForm()
-      const res = await fetchItemCategories(page)
+      const res = await fetchItemCategories(page, false, undefined, searchQuery)
       setPaginated({
         data: res.data,
         current_page: res.current_page,
@@ -175,7 +177,7 @@ export default function ItemCategoriesIndex() {
       try {
         await deleteItemCategory(c.id)
         if (editing?.id === c.id) resetForm()
-        const res = await fetchItemCategories(page)
+        const res = await fetchItemCategories(page, false, undefined, searchQuery)
         setPaginated({
           data: res.data,
           current_page: res.current_page,
@@ -201,7 +203,7 @@ export default function ItemCategoriesIndex() {
         })
       }
     },
-    [page, editing?.id]
+    [page, searchQuery, editing?.id]
   )
 
   const columns: Column<ItemCategory>[] = useMemo(
@@ -379,6 +381,10 @@ export default function ItemCategoriesIndex() {
         }}
         searchable
         searchPlaceholder="Rechercher une catégorie…"
+        onSearch={q => {
+          setSearchQuery(q)
+          setPage(1)
+        }}
         pagination={false}
         serverPagination={
           paginated

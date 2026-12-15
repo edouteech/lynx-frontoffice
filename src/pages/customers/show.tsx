@@ -15,7 +15,7 @@ import {
   ArrowDownRight,
   ArrowUpRight
 } from 'lucide-react'
-import { fetchCustomers, fetchCustomerTransactions } from '../../api/customer'
+import { fetchCustomer, fetchCustomerTransactions } from '../../api/customer'
 import { fetchSales } from '../../api/sales'
 import { getApiErrorMessage } from '../../lib/apiError'
 import type { Customer, Sale, CustomerTransaction } from '../../types/api'
@@ -102,15 +102,10 @@ export default function CustomerShowPage() {
   const loadCustomer = useCallback(() => {
     if (!id) return
     setCustomerLoading(true)
-    fetchCustomers(1, undefined, false)
-      .then((res) => {
-        const found = res.data.find((c) => String(c.id) === String(id))
-        if (found) {
-          setCustomer(found)
-        } else {
-          setCustomerError('Client introuvable.')
-        }
-      })
+    // Lecture directe par id : la liste est paginée, un client au-delà de la 1re page
+    // ne serait jamais trouvé.
+    fetchCustomer(id)
+      .then(setCustomer)
       .catch((e) => setCustomerError(getApiErrorMessage(e)))
       .finally(() => setCustomerLoading(false))
   }, [id])

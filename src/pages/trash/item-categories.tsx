@@ -8,6 +8,8 @@ import type { ItemCategory } from '../../types/api'
 
 export default function TrashItemCategories() {
   const [page, setPage] = useState(1)
+  // Recherche côté serveur (la liste est paginée : un filtre local raterait les autres pages).
+  const [searchQuery, setSearchQuery] = useState('')
   const [paginated, setPaginated] = useState<{
     data: ItemCategory[]
     current_page: number
@@ -22,7 +24,7 @@ export default function TrashItemCategories() {
     setLoading(true)
     setError(null)
     try {
-      const res = await fetchItemCategories(page, true)
+      const res = await fetchItemCategories(page, true, undefined, searchQuery)
       setPaginated({
         data: res.data,
         current_page: res.current_page,
@@ -35,7 +37,7 @@ export default function TrashItemCategories() {
     } finally {
       setLoading(false)
     }
-  }, [page])
+  }, [page, searchQuery])
 
   useEffect(() => {
     void loadData()
@@ -136,6 +138,10 @@ export default function TrashItemCategories() {
         }}
         searchable
         searchPlaceholder="Rechercher une catégorie supprimée…"
+        onSearch={q => {
+          setSearchQuery(q)
+          setPage(1)
+        }}
         pagination={false}
         serverPagination={
           paginated

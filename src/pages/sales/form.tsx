@@ -39,7 +39,8 @@ import { fetchProducts } from '../../api/products'
 
 import { fetchItemCategories } from '../../api/itemCategories'
 
-import { fetchCustomers, createCustomer } from '../../api/customer'
+import { fetchCustomers, fetchCustomer, createCustomer } from '../../api/customer'
+import ServerSearchSelect from '../../components/ServerSearchSelect'
 import { PhoneInput } from '../../components/PhoneInput'
 import { telephoneForApi } from '../../lib/phoneValue'
 import Modal from '../../components/Modal'
@@ -190,7 +191,6 @@ export default function SaleForm() {
     hasPermissionCode(user, activeOrganizationId, 'admin_panel.stores.manage') ||
     hasPermissionCode(user, activeOrganizationId, 'admin_panel.customers.manage')
 
-
   // Fermer la session depuis la vente : mêmes droits que l'API (stores.manage ou fermeture de caisse),
   // sans avoir accès à la page « Caisses ».
   const isStoreManager = hasPermissionCode(user, activeOrganizationId, 'admin_panel.stores.manage')
@@ -199,10 +199,13 @@ export default function SaleForm() {
   const canCloseSession = isStoreManager || hasPermissionCode(user, activeOrganizationId, 'cash_register.closing')
 
 
+
   // meta
 
   const [stores, setStores] = useState<Store[]>([])
 
+  // `customers` : clients connus du formulaire (recherche de nom, remise, AIB, solde du client
+  // sélectionné) ; la liste déroulante, elle, interroge le serveur (ServerSearchSelect).
   const [customers, setCustomers] = useState<Customer[]>([])
 
   const [productResults, setProductResults] = useState<Product[]>([])
@@ -343,9 +346,6 @@ export default function SaleForm() {
 
   const [showProductDropdown, setShowProductDropdown] = useState(false)
 
-  const [customerSearchQuery, setCustomerSearchQuery] = useState('')
-
-  const [showCustomerDropdown, setShowCustomerDropdown] = useState(false)
   const [showCustomerModal, setShowCustomerModal] = useState(false)
   const [newCustomerName, setNewCustomerName] = useState('')
   const [newCustomerPhone, setNewCustomerPhone] = useState('')
@@ -436,6 +436,7 @@ export default function SaleForm() {
         setCategories(cats.data)
 
         setCustomers(custs.data)
+
 
         setGeneralSetting(setting)
 
@@ -553,19 +554,9 @@ export default function SaleForm() {
 
       const productDropdown = target.closest('[data-product-dropdown]')
 
-      const customerDropdown = target.closest('[data-customer-dropdown]')
-
-
-
       if (!productDropdown && showProductDropdown) {
 
         setShowProductDropdown(false)
-
-      }
-
-      if (!customerDropdown && showCustomerDropdown) {
-
-        setShowCustomerDropdown(false)
 
       }
 
@@ -577,7 +568,7 @@ export default function SaleForm() {
 
     return () => document.removeEventListener('mousedown', handleClickOutside)
 
-  }, [showProductDropdown, showCustomerDropdown])
+  }, [showProductDropdown])
 
 
 
@@ -911,10 +902,6 @@ export default function SaleForm() {
 
     setShowProductDropdown(false)
 
-    setCustomerSearchQuery('')
-
-    setShowCustomerDropdown(false)
-
     setAddQty('1')
 
     setAddPrice('')
@@ -978,14 +965,28 @@ export default function SaleForm() {
 
   // ── Clients filtrés ───────────────────────────────────────────────────────
 
-  const filteredCustomers = customers.filter(c => {
-    if (customerSearchQuery) {
-      const q = customerSearchQuery.toLowerCase()
-      const matchesName = c.name.toLowerCase().includes(q)
-      if (!matchesName) return false
+  const mergeKnownCustomers = useCallback((list: Customer[]) => {
+    setCustomers(prev => {
+      const known = new Set(prev.map(c => c.id))
+      const added = list.filter(c => !known.has(c.id))
+      return added.length ? [...prev, ...added] : prev
+    })
+  }, [])
+
+  // Client sélectionné absent de la liste connue (ex. vente rouverte en modification dont le
+  // client n'est pas dans la 1re page) : on le charge par son id.
+  useEffect(() => {
+    if (!customerId || customers.some(c => String(c.id) === customerId)) return
+    let cancelled = false
+    fetchCustomer(customerId)
+      .then(c => {
+        if (!cancelled) mergeKnownCustomers([c])
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
     }
-    return true
-  })
+  }, [customerId, customers, mergeKnownCustomers])
 
 
 
@@ -2494,147 +2495,49 @@ export default function SaleForm() {
 
             <div className="grid gap-4 sm:grid-cols-2">
 
-              <div className="relative" data-customer-dropdown>
+              <div>
 
                 <label className="mb-1.5 block text-sm font-medium text-gray-700">Client</label>
 
-                <input
-
-                  type="text"
-
-                  value={customerId ? (customers.find(c => String(c.id) === customerId)?.name || '') : ''}
-
-                  readOnly
-
-                  onClick={() => !isConfirmed && setShowCustomerDropdown(!showCustomerDropdown)}
-
+                <ServerSearchSelect<Customer>
+                  valueLabel={customerId ? (customers.find(c => String(c.id) === customerId)?.name || '') : ''}
                   placeholder="Anonyme..."
-
+                  searchPlaceholder="Rechercher un client..."
+                  emptyText="Aucun client trouvé."
                   disabled={isConfirmed}
-
-                  className="w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-sm placeholder-gray-400 transition focus:border-[#3B82F6] focus:outline-none focus:ring-2 focus:ring-[#3B82F6]/20 cursor-pointer bg-white disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed"
-
-                />
-
-                {showCustomerDropdown && !isConfirmed && (
-
-                  <div className="absolute z-[9999] mt-1 max-h-60 w-full overflow-auto rounded-lg border border-gray-200 bg-white shadow-lg">
-
-                    <div className="sticky top-0 bg-white border-b border-gray-100 p-2">
-
-                      <input
-
-                        type="text"
-
-                        value={customerSearchQuery}
-
-                        onChange={e => setCustomerSearchQuery(e.target.value)}
-
-                        placeholder="Rechercher un client..."
-
-                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm placeholder-gray-400 focus:border-[#3B82F6] focus:outline-none focus:ring-2 focus:ring-[#3B82F6]/20"
-
-                        autoFocus
-
-                      />
-
-                    </div>
-
-                    <button
-
-                      type="button"
-
-                      onClick={() => {
-
-                        setCustomerId('')
-
-                        setCustomerSearchQuery('')
-
-                        setShowCustomerDropdown(false)
-
-                      }}
-
-                      className="w-full px-3 py-2 text-left text-sm hover:bg-gray-50 focus:bg-gray-50 focus:outline-none text-gray-500 italic"
-
-                    >
-
-                      — Anonyme —
-
-                    </button>
-
-                    {filteredCustomers.map(c => (
-
+                  fetchPage={(page, q) => fetchCustomers(page, q || undefined, false, 20)}
+                  onLoaded={mergeKnownCustomers}
+                  renderOption={c => <div className="font-medium text-gray-900">{c.name}</div>}
+                  onSelect={c => {
+                    mergeKnownCustomers([c])
+                    setCustomerId(String(c.id))
+                  }}
+                  clearOption={{ label: '— Anonyme —', onClear: () => setCustomerId('') }}
+                  footer={close =>
+                    canCreateCustomer ? (
                       <button
-
-                        key={c.id}
-
                         type="button"
-
                         onClick={() => {
-
-                          setCustomerId(String(c.id))
-
-                          setCustomerSearchQuery('')
-
-                          setShowCustomerDropdown(false)
-
+                          close()
+                          setShowCustomerModal(true)
+                          setCustomerError(null)
+                          setNewCustomerName('')
+                          setNewCustomerPhone('')
+                          setNewCustomerEmail('')
+                          setNewCustomerIfu('')
+                          setNewCustomerNote('')
+                          setNewCustomerAib(false)
                         }}
-
-                        className="w-full px-3 py-2 text-left text-sm hover:bg-gray-50 focus:bg-gray-50 focus:outline-none"
-
+                        className="mt-1 w-full border-t border-gray-100 px-3 py-2 text-left text-sm font-semibold text-blue-600 hover:bg-blue-50 focus:bg-blue-50 focus:outline-none"
                       >
-
-                        <div className="font-medium text-gray-900">{c.name}</div>
-
+                        <div className="flex items-center gap-2">
+                          <Plus className="h-4 w-4" />
+                          Nouveau client
+                        </div>
                       </button>
-
-                    ))}
-
-                    {canCreateCustomer && (
-                    <button
-
-                      type="button"
-
-                      onClick={() => {
-
-                        setShowCustomerDropdown(false)
-
-                        setShowCustomerModal(true)
-
-                        setCustomerError(null)
-
-                        setNewCustomerName('')
-
-                        setNewCustomerPhone('')
-
-                        setNewCustomerEmail('')
-
-                        setNewCustomerIfu('')
-
-                        setNewCustomerNote('')
-
-                        setNewCustomerAib(false)
-
-                      }}
-
-                      className="w-full px-3 py-2 text-left text-sm hover:bg-blue-50 focus:bg-blue-50 focus:outline-none text-blue-600 font-semibold border-t border-gray-100 mt-1"
-
-                    >
-
-                      <div className="flex items-center gap-2">
-
-                        <Plus className="h-4 w-4" />
-
-                        Nouveau client
-
-                      </div>
-
-                    </button>
-                    )}
-
-                  </div>
-
-                )}
+                    ) : null
+                  }
+                />
 
               </div>
 

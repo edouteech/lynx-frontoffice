@@ -246,10 +246,21 @@ export default function DataTable<T extends object>({
     setJumpPageInput('')
   }
 
+  // Garde-fou : sur une liste paginée par le serveur, un filtre local ne voit que la page affichée
+  // (les éléments des autres pages restent introuvables). Sans `onSearch`, pas de barre de recherche.
+  const searchEnabled = searchable && (!serverPagination || !!onSearch)
+  useEffect(() => {
+    if (import.meta.env.DEV && searchable && serverPagination && !onSearch) {
+      console.warn(
+        "DataTable : `serverPagination` sans `onSearch` — la recherche est masquée (un filtre local ne verrait que la page affichée). Branchez la recherche côté serveur."
+      )
+    }
+  }, [searchable, serverPagination, onSearch])
+
   const showToolbar =
     title ||
     description ||
-    searchable ||
+    searchEnabled ||
     customFilters ||
     exportFilename
 
@@ -387,7 +398,7 @@ export default function DataTable<T extends object>({
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {customFilters}
-              {searchable && (
+              {searchEnabled && (
                 <div className="relative min-w-[200px] flex-1 lg:max-w-xs lg:flex-initial">
                   <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
                   <input

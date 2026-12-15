@@ -4,11 +4,13 @@ import { api } from './apiClient'
 export async function fetchItemCategories(
   page = 1,
   only_trashed?: boolean,
-  per_page?: number
+  per_page?: number,
+  q?: string
 ): Promise<Paginated<ItemCategory>> {
   const params: Record<string, string | number | boolean> = { page }
   if (only_trashed) params.only_trashed = true
   if (per_page !== undefined) params.per_page = per_page
+  if (q?.trim()) params.q = q.trim()
   const { data } = await api.get<Paginated<ItemCategory>>('/item-categories', { params })
   return data
 }

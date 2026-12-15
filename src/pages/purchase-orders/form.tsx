@@ -9,7 +9,8 @@ import {
   addPurchaseOrderItem, updatePurchaseOrderItem, removePurchaseOrderItem,
   fetchPurchasingCenters,
 } from '../../api/purchaseOrders'
-import { fetchSuppliers } from '../../api/suppliers'
+import { fetchSuppliers, fetchSupplier } from '../../api/suppliers'
+import ServerSearchSelect from '../../components/ServerSearchSelect'
 import { fetchStores } from '../../api/stores'
 import { fetchProducts } from '../../api/products'
 import { fetchItemCategories } from '../../api/itemCategories'
@@ -139,13 +140,11 @@ export default function PurchaseOrderForm({ isCentral = false }: Props) {
   // ── Load meta ───────────────────────────────────────────────────────────────
   useEffect(() => {
     Promise.all([
-      fetchSuppliers(1),
       fetchStores(1),
       fetchItemCategories(1),
       fetchPurchasingCenters(),
     ])
-      .then(([sups, strs, cats, centers]) => {
-        setSuppliers(sups.data)
+      .then(([strs, cats, centers]) => {
         setStores(strs.data)
         setCategories(cats.data)
         setPurchasingCenters(centers)
@@ -153,6 +152,29 @@ export default function PurchaseOrderForm({ isCentral = false }: Props) {
       .catch(console.error)
       .finally(() => setLoadingMeta(false))
   }, [])
+
+  // Fournisseurs déjà vus (le sélecteur interroge le serveur, la liste complète n'est jamais chargée).
+  function rememberSuppliers(list: Supplier[]) {
+    setSuppliers(prev => {
+      const known = new Set(prev.map(s => s.id))
+      const added = list.filter(s => !known.has(s.id))
+      return added.length ? [...prev, ...added] : prev
+    })
+  }
+
+  // Fournisseur de la commande absent des résultats déjà vus : on le charge par son id.
+  useEffect(() => {
+    if (!supplierId || suppliers.some(s => String(s.id) === supplierId)) return
+    let cancelled = false
+    fetchSupplier(supplierId)
+      .then(s => {
+        if (!cancelled) setSuppliers(prev => (prev.some(p => p.id === s.id) ? prev : [...prev, s]))
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [supplierId, suppliers])
 
   // ── Load order (edit mode) ──────────────────────────────────────────────────
   useEffect(() => {
@@ -607,10 +629,20 @@ export default function PurchaseOrderForm({ isCentral = false }: Props) {
                     })}
                   </Sel>
                 ) : (
-                  <Sel value={supplierId} onChange={e => setSupplierId(e.target.value)} disabled={!canEdit}>
-                    <option value="">— Choisir un fournisseur —</option>
-                    {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                  </Sel>
+                  <ServerSearchSelect<Supplier>
+                    valueLabel={suppliers.find(s => String(s.id) === supplierId)?.name ?? ''}
+                    placeholder="— Choisir un fournisseur —"
+                    searchPlaceholder="Rechercher un fournisseur..."
+                    emptyText="Aucun fournisseur trouvé."
+                    disabled={!canEdit}
+                    fetchPage={(page, q) => fetchSuppliers(page, q || undefined)}
+                    onLoaded={rememberSuppliers}
+                    renderOption={s => <div className="font-medium text-gray-900">{s.name}</div>}
+                    onSelect={s => {
+                      rememberSuppliers([s])
+                      setSupplierId(String(s.id))
+                    }}
+                  />
                 )}
               </div>
               <div>

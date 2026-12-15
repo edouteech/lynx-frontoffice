@@ -10,6 +10,8 @@ import { RoleFormModal } from './create'
 
 export default function RolesIndex() {
   const [page, setPage] = useState(1)
+  // Recherche côté serveur (la liste est paginée : un filtre local raterait les autres pages).
+  const [searchQuery, setSearchQuery] = useState('')
   const [paginated, setPaginated] = useState<{
     data: Role[]
     current_page: number
@@ -23,14 +25,14 @@ export default function RolesIndex() {
 
   const refreshList = useCallback(async () => {
     setError(null)
-    const res = await fetchRoles(page)
+    const res = await fetchRoles(page, searchQuery)
     setPaginated({
       data: res.data,
       current_page: res.current_page,
       last_page: res.last_page,
       total: res.total,
     })
-  }, [page])
+  }, [page, searchQuery])
 
   useEffect(() => {
     let cancelled = false
@@ -38,7 +40,7 @@ export default function RolesIndex() {
       setLoading(true)
       setError(null)
       try {
-        const res = await fetchRoles(page)
+        const res = await fetchRoles(page, searchQuery)
         if (!cancelled) {
           setPaginated({
             data: res.data,
@@ -60,7 +62,7 @@ export default function RolesIndex() {
     return () => {
       cancelled = true
     }
-  }, [page])
+  }, [page, searchQuery])
 
   const handleDelete = useCallback(
     async (r: Role) => {
@@ -186,6 +188,10 @@ export default function RolesIndex() {
         onExportAll={fetchAllRoles}
         searchable
         searchPlaceholder="Rechercher un rôle…"
+        onSearch={q => {
+          setSearchQuery(q)
+          setPage(1)
+        }}
         pagination={false}
         serverPagination={
           paginated

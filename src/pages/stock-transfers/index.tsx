@@ -38,19 +38,21 @@ export default function StockTransfersIndex() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [filters, setFilters] = useState<Filters>({})
+  // Recherche côté serveur (la liste est paginée : un filtre local raterait les autres pages).
+  const [searchQuery, setSearchQuery] = useState('')
 
   const load = useCallback(async (p: number) => {
     setLoading(true)
     setError(null)
     try {
-      const res = await fetchStockTransfers(p, filters)
+      const res = await fetchStockTransfers(p, { ...filters, q: searchQuery })
       setPaginated({ data: res.data, current_page: res.current_page, last_page: res.last_page, total: res.total })
     } catch (e) {
       setError(getApiErrorMessage(e))
     } finally {
       setLoading(false)
     }
-  }, [filters])
+  }, [filters, searchQuery])
 
   useEffect(() => { void load(page) }, [page, load])
 
@@ -171,6 +173,10 @@ export default function StockTransfersIndex() {
         loading={loading && !paginated}
         searchable
         searchPlaceholder="Rechercher un transfert…"
+        onSearch={q => {
+          setSearchQuery(q)
+          setPage(1)
+        }}
         serverPagination={
           paginated
             ? { currentPage: paginated.current_page, lastPage: paginated.last_page, total: paginated.total, onPageChange: p => setPage(p), disabled: loading }

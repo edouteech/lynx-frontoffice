@@ -18,6 +18,8 @@ import { PaymentMethodCreateModal } from './create'
 export default function PaymentMethodsIndex() {
   const navigate = useNavigate()
   const [page, setPage] = useState(1)
+  // Recherche côté serveur (la liste est paginée : un filtre local raterait les autres pages).
+  const [searchQuery, setSearchQuery] = useState('')
   const [selectedStoreId, setSelectedStoreId] = useState<string>('')
   const [stores, setStores] = useState<Store[]>([])
   const [paginated, setPaginated] = useState<{
@@ -42,7 +44,7 @@ export default function PaymentMethodsIndex() {
   const refreshList = useCallback(async () => {
     setError(null)
     try {
-      const res = await fetchPaymentMethods(page, undefined, selectedStoreId || undefined)
+      const res = await fetchPaymentMethods(page, undefined, selectedStoreId || undefined, undefined, searchQuery)
       setPaginated({
         data: res.data,
         current_page: res.current_page,
@@ -52,7 +54,7 @@ export default function PaymentMethodsIndex() {
     } catch (e) {
       setError(getApiErrorMessage(e))
     }
-  }, [page, selectedStoreId])
+  }, [page, searchQuery, selectedStoreId])
 
   useEffect(() => {
     let cancelled = false
@@ -60,7 +62,7 @@ export default function PaymentMethodsIndex() {
       setLoading(true)
       setError(null)
       try {
-        const res = await fetchPaymentMethods(page, undefined, selectedStoreId || undefined)
+        const res = await fetchPaymentMethods(page, undefined, selectedStoreId || undefined, undefined, searchQuery)
         if (!cancelled) {
           setPaginated({
             data: res.data,
@@ -82,7 +84,7 @@ export default function PaymentMethodsIndex() {
     return () => {
       cancelled = true
     }
-  }, [page, selectedStoreId])
+  }, [page, searchQuery, selectedStoreId])
 
   const handleDelete = useCallback(
     async (pm: PaymentMethod) => {
@@ -95,7 +97,7 @@ export default function PaymentMethodsIndex() {
       setError(null)
       try {
         await deletePaymentMethod(pm.id)
-        const res = await fetchPaymentMethods(page, undefined, selectedStoreId || undefined)
+        const res = await fetchPaymentMethods(page, undefined, selectedStoreId || undefined, undefined, searchQuery)
         setPaginated({
           data: res.data,
           current_page: res.current_page,
@@ -106,7 +108,7 @@ export default function PaymentMethodsIndex() {
         setError(getApiErrorMessage(err))
       }
     },
-    [page, selectedStoreId]
+    [page, searchQuery, selectedStoreId]
   )
 
   const handleToggleStatus = useCallback(async (pm: PaymentMethod, next: boolean) => {
@@ -273,6 +275,10 @@ export default function PaymentMethodsIndex() {
         }}
         searchable
         searchPlaceholder="Rechercher un moyen…"
+        onSearch={q => {
+          setSearchQuery(q)
+          setPage(1)
+        }}
         serverPagination={
           paginated
             ? {

@@ -8,8 +8,10 @@ export interface CreateInventoryPayload {
   product_ids?: number[]
 }
 
-export async function fetchInventories(page = 1): Promise<Paginated<Inventory>> {
-  const { data } = await api.get<Paginated<Inventory>>('/inventories', { params: { page } })
+export async function fetchInventories(page = 1, q?: string): Promise<Paginated<Inventory>> {
+  const { data } = await api.get<Paginated<Inventory>>('/inventories', {
+    params: { page, ...(q?.trim() ? { q: q.trim() } : {}) },
+  })
   return data
 }
 

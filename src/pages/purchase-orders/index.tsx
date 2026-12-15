@@ -35,12 +35,14 @@ export default function PurchaseOrdersIndex({ type }: Props) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [filters, setFilters] = useState<Filters>({})
+  // Recherche côté serveur (la liste est paginée : un filtre local raterait les autres pages).
+  const [searchQuery, setSearchQuery] = useState('')
 
   const load = useCallback(async (p: number) => {
     setLoading(true)
     setError(null)
     try {
-      const res = await fetchPurchaseOrders(p, type, filters)
+      const res = await fetchPurchaseOrders(p, type, { ...filters, q: searchQuery })
       setPaginated({
         data: res.data,
         current_page: res.current_page,
@@ -52,7 +54,7 @@ export default function PurchaseOrdersIndex({ type }: Props) {
     } finally {
       setLoading(false)
     }
-  }, [type, filters])
+  }, [type, filters, searchQuery])
 
   useEffect(() => { void load(page) }, [page, load])
 
@@ -204,6 +206,10 @@ export default function PurchaseOrdersIndex({ type }: Props) {
         loading={loading && !paginated}
         searchable
         searchPlaceholder="Rechercher une commande…"
+        onSearch={q => {
+          setSearchQuery(q)
+          setPage(1)
+        }}
         serverPagination={
           paginated
             ? {

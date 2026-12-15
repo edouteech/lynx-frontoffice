@@ -8,6 +8,8 @@ import type { Store } from '../../types/api'
 
 export default function TrashStores() {
   const [page, setPage] = useState(1)
+  // Recherche côté serveur (la liste est paginée : un filtre local raterait les autres pages).
+  const [searchQuery, setSearchQuery] = useState('')
   const [paginated, setPaginated] = useState<{
     data: Store[]
     current_page: number
@@ -22,7 +24,7 @@ export default function TrashStores() {
     setLoading(true)
     setError(null)
     try {
-      const res = await fetchStores(page, undefined, true)
+      const res = await fetchStores(page, undefined, true, false, undefined, searchQuery)
       setPaginated({
         data: res.data,
         current_page: res.current_page,
@@ -35,7 +37,7 @@ export default function TrashStores() {
     } finally {
       setLoading(false)
     }
-  }, [page])
+  }, [page, searchQuery])
 
   useEffect(() => {
     void loadData()
@@ -136,6 +138,10 @@ export default function TrashStores() {
         }}
         searchable
         searchPlaceholder="Rechercher un magasin supprimé…"
+        onSearch={q => {
+          setSearchQuery(q)
+          setPage(1)
+        }}
         pagination={false}
         serverPagination={
           paginated

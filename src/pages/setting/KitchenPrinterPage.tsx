@@ -304,6 +304,8 @@ function StatusBadge({ status }: { status: 'active' | 'inactive' }) {
 
 export default function KitchenPrinterPage() {
   const [page, setPage] = useState(1)
+  // Recherche côté serveur (la liste est paginée : un filtre local raterait les autres pages).
+  const [searchQuery, setSearchQuery] = useState('')
   const [paginated, setPaginated] = useState<{
     data: KitchenPrinter[]
     current_page: number
@@ -318,7 +320,7 @@ export default function KitchenPrinterPage() {
   const load = useCallback(async () => {
     setError(null)
     try {
-      const res = await fetchKitchenPrinters(page)
+      const res = await fetchKitchenPrinters(page, undefined, searchQuery)
       setPaginated({
         data: res.data,
         current_page: res.current_page,
@@ -328,7 +330,7 @@ export default function KitchenPrinterPage() {
     } catch (e) {
       setError(getApiErrorMessage(e))
     }
-  }, [page])
+  }, [page, searchQuery])
 
   useEffect(() => {
     let cancelled = false
@@ -336,7 +338,7 @@ export default function KitchenPrinterPage() {
       setLoading(true)
       setError(null)
       try {
-        const res = await fetchKitchenPrinters(page)
+        const res = await fetchKitchenPrinters(page, undefined, searchQuery)
         if (!cancelled) {
           setPaginated({
             data: res.data,
@@ -356,7 +358,7 @@ export default function KitchenPrinterPage() {
     }
     void run()
     return () => { cancelled = true }
-  }, [page])
+  }, [page, searchQuery])
 
   const handleDelete = useCallback(
     async (kp: KitchenPrinter) => {
@@ -488,6 +490,10 @@ export default function KitchenPrinterPage() {
         }}
         searchable
         searchPlaceholder="Rechercher une imprimante…"
+        onSearch={q => {
+          setSearchQuery(q)
+          setPage(1)
+        }}
         serverPagination={
           paginated
             ? {

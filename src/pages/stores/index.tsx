@@ -16,6 +16,8 @@ import { StoreCreateModal } from './create'
 export default function StoresIndex() {
   const navigate = useNavigate()
   const [page, setPage] = useState(1)
+  // Recherche côté serveur (la liste est paginée : un filtre local raterait les autres pages).
+  const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [paginated, setPaginated] = useState<{
     data: Store[]
@@ -32,7 +34,7 @@ export default function StoresIndex() {
   const refreshList = useCallback(async () => {
     setError(null)
     try {
-      const res = await fetchStores(page, statusFilter || undefined)
+      const res = await fetchStores(page, statusFilter || undefined, false, false, undefined, searchQuery)
       setPaginated({
         data: res.data,
         current_page: res.current_page,
@@ -42,7 +44,7 @@ export default function StoresIndex() {
     } catch (e) {
       setError(getApiErrorMessage(e))
     }
-  }, [page, statusFilter])
+  }, [page, searchQuery, statusFilter])
 
   useEffect(() => {
     let cancelled = false
@@ -50,7 +52,7 @@ export default function StoresIndex() {
       setLoading(true)
       setError(null)
       try {
-        const res = await fetchStores(page, statusFilter || undefined)
+        const res = await fetchStores(page, statusFilter || undefined, false, false, undefined, searchQuery)
         if (!cancelled) {
           setPaginated({
             data: res.data,
@@ -72,7 +74,7 @@ export default function StoresIndex() {
     return () => {
       cancelled = true
     }
-  }, [page, statusFilter])
+  }, [page, searchQuery, statusFilter])
 
   const handleDelete = useCallback(
     async (m: Store) => {
@@ -85,7 +87,7 @@ export default function StoresIndex() {
       setError(null)
       try {
         await deleteStore(m.id)
-        const res = await fetchStores(page, statusFilter || undefined)
+        const res = await fetchStores(page, statusFilter || undefined, false, false, undefined, searchQuery)
         setPaginated({
           data: res.data,
           current_page: res.current_page,
@@ -96,7 +98,7 @@ export default function StoresIndex() {
         setError(getApiErrorMessage(err))
       }
     },
-    [page, statusFilter]
+    [page, searchQuery, statusFilter]
   )
 
   const handleToggleStatus = useCallback(async (m: Store, next: boolean) => {
@@ -258,6 +260,10 @@ export default function StoresIndex() {
         }}
         searchable
         searchPlaceholder="Rechercher un magasin…"
+        onSearch={q => {
+          setSearchQuery(q)
+          setPage(1)
+        }}
         customFilters={statusSelect}
         pagination={false}
         serverPagination={

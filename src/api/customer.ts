@@ -15,6 +15,11 @@ export async function fetchCustomers(
   return data
 }
 
+export async function fetchCustomer(id: number | string): Promise<Customer> {
+  const { data } = await api.get<Customer>(`/customers/${id}`)
+  return data
+}
+
 export async function restoreCustomer(id: number | string): Promise<Customer> {
   const { data } = await api.post<Customer>(`/customers/${id}/restore`)
   return data

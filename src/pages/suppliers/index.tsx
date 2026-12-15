@@ -9,6 +9,8 @@ import { SupplierModal } from './create'
 
 export default function SuppliersIndex() {
   const [page, setPage] = useState(1)
+  // Recherche côté serveur (la liste est paginée : un filtre local raterait les autres pages).
+  const [searchQuery, setSearchQuery] = useState('')
   const [paginated, setPaginated] = useState<{
     data: Supplier[]
     current_page: number
@@ -23,7 +25,7 @@ export default function SuppliersIndex() {
   const refreshList = useCallback(async () => {
     setError(null)
     try {
-      const res = await fetchSuppliers(page)
+      const res = await fetchSuppliers(page, searchQuery.trim() || undefined)
       setPaginated({
         data: res.data,
         current_page: res.current_page,
@@ -33,7 +35,7 @@ export default function SuppliersIndex() {
     } catch (e) {
       setError(getApiErrorMessage(e))
     }
-  }, [page])
+  }, [page, searchQuery])
 
   useEffect(() => {
     let cancelled = false
@@ -41,7 +43,7 @@ export default function SuppliersIndex() {
       setLoading(true)
       setError(null)
       try {
-        const res = await fetchSuppliers(page)
+        const res = await fetchSuppliers(page, searchQuery.trim() || undefined)
         if (!cancelled) {
           setPaginated({
             data: res.data,
@@ -61,7 +63,7 @@ export default function SuppliersIndex() {
     }
     void run()
     return () => { cancelled = true }
-  }, [page])
+  }, [page, searchQuery])
 
   const handleDelete = useCallback(async (s: Supplier) => {
     const ok = await confirmDialog({
@@ -73,7 +75,7 @@ export default function SuppliersIndex() {
     setError(null)
     try {
       await deleteSupplier(s.id)
-      const res = await fetchSuppliers(page)
+      const res = await fetchSuppliers(page, searchQuery.trim() || undefined)
       setPaginated({
         data: res.data,
         current_page: res.current_page,
@@ -83,7 +85,7 @@ export default function SuppliersIndex() {
     } catch (err) {
       setError(getApiErrorMessage(err))
     }
-  }, [page])
+  }, [page, searchQuery])
 
   const columns: Column<Supplier>[] = useMemo(() => [
     { key: 'name', label: 'Nom', sortable: true },
@@ -176,6 +178,10 @@ export default function SuppliersIndex() {
         loading={loading && !paginated}
         searchable
         searchPlaceholder="Rechercher un fournisseur…"
+        onSearch={q => {
+          setSearchQuery(q)
+          setPage(1)
+        }}
         serverPagination={
           paginated
             ? {

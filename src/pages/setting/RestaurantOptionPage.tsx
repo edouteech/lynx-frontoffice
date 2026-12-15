@@ -314,6 +314,8 @@ function StatusBadge({ status }: { status: 'active' | 'inactive' }) {
 
 export default function RestaurantOptionPage() {
   const [page, setPage] = useState(1)
+  // Recherche côté serveur (la liste est paginée : un filtre local raterait les autres pages).
+  const [searchQuery, setSearchQuery] = useState('')
   const [paginated, setPaginated] = useState<{
     data: RestaurantOption[]
     current_page: number
@@ -328,7 +330,7 @@ export default function RestaurantOptionPage() {
   const load = useCallback(async () => {
     setError(null)
     try {
-      const res = await fetchRestaurantOptions(page)
+      const res = await fetchRestaurantOptions(page, undefined, searchQuery)
       setPaginated({
         data: res.data,
         current_page: res.current_page,
@@ -338,7 +340,7 @@ export default function RestaurantOptionPage() {
     } catch (e) {
       setError(getApiErrorMessage(e))
     }
-  }, [page])
+  }, [page, searchQuery])
 
   useEffect(() => {
     let cancelled = false
@@ -346,7 +348,7 @@ export default function RestaurantOptionPage() {
       setLoading(true)
       setError(null)
       try {
-        const res = await fetchRestaurantOptions(page)
+        const res = await fetchRestaurantOptions(page, undefined, searchQuery)
         if (!cancelled) {
           setPaginated({
             data: res.data,
@@ -366,7 +368,7 @@ export default function RestaurantOptionPage() {
     }
     void run()
     return () => { cancelled = true }
-  }, [page])
+  }, [page, searchQuery])
 
   const handleDelete = useCallback(
     async (opt: RestaurantOption) => {
@@ -495,6 +497,10 @@ export default function RestaurantOptionPage() {
         }}
         searchable
         searchPlaceholder="Rechercher une option…"
+        onSearch={q => {
+          setSearchQuery(q)
+          setPage(1)
+        }}
         serverPagination={
           paginated
             ? {
