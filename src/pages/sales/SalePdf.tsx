@@ -17,7 +17,7 @@ const s = StyleSheet.create({
   },
 
   // header
-  headerBlock: { backgroundColor: '#F3F6FA', padding: 36, marginBottom: 28, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  headerBlock: { backgroundColor: '#F3F6FA', padding: 36, marginBottom: 28, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   title: { fontSize: 24, fontFamily: 'Helvetica-Bold', color: '#1E293B', marginBottom: 16, textTransform: 'uppercase', letterSpacing: 1 },
   invoiceDate: { fontSize: 10, color: '#64748B', fontFamily: 'Helvetica-Bold', textTransform: 'uppercase', marginBottom: 6 },
   invoiceNum: { fontSize: 10, color: '#64748B', fontFamily: 'Helvetica-Bold', textTransform: 'uppercase', marginBottom: 6 },
@@ -180,7 +180,7 @@ export default function SalePdf({ sale, organization, receiptSetting, dgiQrDataU
           {logoUrl ? (
             <Image
               src={logoUrl}
-              style={{ width: 120, height: 60, objectFit: 'contain' }}
+              style={{ width: 225, height: 108, objectFit: 'contain', objectPositionX: '100%' }}
             />
           ) : null}
         </View>
