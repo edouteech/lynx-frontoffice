@@ -2009,7 +2009,7 @@ export default function SaleForm() {
 
                 >
 
-                  Changer
+                  Changer de caisse
 
                 </button>
 
