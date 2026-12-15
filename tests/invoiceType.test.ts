@@ -9,7 +9,7 @@ import { buildTotalsView } from '../src/lib/saleVatBreakdown.ts'
 test('FV, FA et RA : type, titre et libellé du total', () => {
   assert.deepEqual(['FV', 'FA', 'RA'].map(invoiceKind), ['sale', 'credit_note', 'buyback'])
   assert.deepEqual(['FV', 'FA', 'RA'].map(invoiceTitle), ['Facture', 'Avoir', 'Rachat'])
-  assert.deepEqual(['FV', 'FA', 'RA'].map(invoiceTotalLabel), ['Total TTC', 'À rembourser', 'À rembourser'])
+  assert.deepEqual(['FV', 'FA', 'RA'].map(invoiceTotalLabel), ['Total TTC', 'À rembourser', 'À payer'])
   assert.deepEqual(['FV', 'FA', 'RA'].map(isCreditDocument), [false, true, true])
 })
 
@@ -40,6 +40,11 @@ test("avoir : montants positifs comme la vente d'origine, seul le dernier libell
 })
 
 test('avoir sans TVA : une seule ligne « À rembourser »', () => {
-  const { rows } = buildTotalsView([{ quantity: 1, unitPrice: 5000 }], { total: 5000, totalHt: 5000, typeFacture: 'RA' })
+  const { rows } = buildTotalsView([{ quantity: 1, unitPrice: 5000 }], { total: 5000, totalHt: 5000, typeFacture: 'FA' })
   assert.deepEqual(rows.map((r) => [r.kind, r.label, r.amount]), [['total', 'À rembourser', 5000]])
+})
+
+test('rachat sans TVA : une seule ligne « À payer »', () => {
+  const { rows } = buildTotalsView([{ quantity: 1, unitPrice: 5000 }], { total: 5000, totalHt: 5000, typeFacture: 'RA' })
+  assert.deepEqual(rows.map((r) => [r.kind, r.label, r.amount]), [['total', 'À payer', 5000]])
 })

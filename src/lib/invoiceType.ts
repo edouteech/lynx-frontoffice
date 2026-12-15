@@ -35,7 +35,14 @@ export function invoiceTitle(typeFacture?: string | null): string {
  * dessein : « Montant à rembourser » (libellé de la caisse) ne tient pas sur une ligne dans la boîte de totaux.
  */
 export function invoiceTotalLabel(typeFacture?: string | null): string {
-  return isCreditDocument(typeFacture) ? 'À rembourser' : 'Total TTC'
+  switch (invoiceKind(typeFacture)) {
+    case 'credit_note':
+      return 'À rembourser'
+    case 'buyback':
+      return 'À payer'
+    default:
+      return 'Total TTC'
+  }
 }
 
 /**
