@@ -11,7 +11,7 @@ import { pdf } from '@react-pdf/renderer'
 
 import {
 
-  fetchSale, createSale, createSaleDgi, updateSale,
+  fetchSale, fetchSales, createSale, createSaleDgi, updateSale,
 
   addSaleItem, updateSaleItem, removeSaleItem,
 
@@ -66,6 +66,7 @@ import SalePdf from './SalePdf'
 import { CloseSessionModal } from '../cash-registers/SessionModals'
 import RefundSaleModal from './RefundSaleModal'
 import { successToast } from '../../lib/alerts'
+import { invoiceTitle, isCreditDocument, originInvoiceNumber } from '../../lib/invoiceType'
 import { fetchReceiptSetting } from '../../api/receiptSetting'
 import type { ReceiptSetting } from '../../types/receiptSetting'
 
@@ -842,6 +843,22 @@ export default function SaleForm() {
       setError(getApiErrorMessage(e))
     } finally {
       setLoadingSessionToClose(false)
+    }
+  }
+
+  // Un avoir ou un rachat ne garde que le numéro de la facture d'origine : on retrouve la vente par ce numéro.
+  const handleOpenOriginSale = async (invoiceNumber: string) => {
+    setError(null)
+    try {
+      const page = await fetchSales({ search: invoiceNumber, per_page: 20 })
+      const origin = page.data.find(s => s.invoice_number === invoiceNumber)
+      if (!origin) {
+        setError(`Facture d'origine ${invoiceNumber} introuvable.`)
+        return
+      }
+      navigate(`/sales/${origin.id}/edit`)
+    } catch (e) {
+      setError(getApiErrorMessage(e))
     }
   }
 
@@ -2225,7 +2242,9 @@ export default function SaleForm() {
 
               <h1 className="text-base font-bold text-gray-900">
 
-                {isEdit ? `Vente #${id!.padStart(4, '0')}` : 'Nouvelle vente'}
+                {isEdit
+                  ? `${isCreditDocument(currentSale?.type_facture) ? invoiceTitle(currentSale?.type_facture) : 'Vente'} #${id!.padStart(4, '0')}`
+                  : 'Nouvelle vente'}
 
               </h1>
 
@@ -2234,6 +2253,26 @@ export default function SaleForm() {
                 {statusMeta.label}
 
               </span>
+
+              {isEdit && isCreditDocument(currentSale?.type_facture) && (
+                <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700">
+                  {invoiceTitle(currentSale?.type_facture)}
+                </span>
+              )}
+
+              {isEdit && originInvoiceNumber(currentSale?.type_facture, currentSale?.last_invoice_number) && (
+                <span className="text-xs font-bold text-gray-600">
+                  Facture d'origine :{' '}
+                  <button
+                    type="button"
+                    onClick={() => void handleOpenOriginSale(originInvoiceNumber(currentSale?.type_facture, currentSale?.last_invoice_number)!)}
+                    className="font-semibold text-blue-600 underline hover:text-blue-800"
+                    title="Ouvrir la facture d'origine"
+                  >
+                    {originInvoiceNumber(currentSale?.type_facture, currentSale?.last_invoice_number)}
+                  </button>
+                </span>
+              )}
 
             </div>
 
