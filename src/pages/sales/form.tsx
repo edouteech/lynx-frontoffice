@@ -4,7 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 
 import {
   AlertTriangle, ArrowLeft, ArrowRight, ChevronDown, FileText, Loader2,
-  LockOpen, Plus, Receipt, Save, ShoppingBag, Store as StoreIcon, Trash2
+  LockOpen, Plus, Receipt, Save, ShoppingBag, Store as StoreIcon, Trash2, Undo2
 } from 'lucide-react'
 
 import { pdf } from '@react-pdf/renderer'
@@ -48,7 +48,7 @@ import { fetchStorePaymentMethods } from '../../api/paymentMethods'
 
 import { fetchRestaurantOptions } from '../../api/restaurantOptions'
 
-import { openCashRegisterSession } from '../../api/cashRegisterSessions'
+import { fetchCashRegisterSessions, openCashRegisterSession } from '../../api/cashRegisterSessions'
 
 import { getApiErrorMessage } from '../../lib/apiError'
 
@@ -62,10 +62,13 @@ import Swal from 'sweetalert2'
 import QRCode from 'qrcode'
 
 import SalePdf from './SalePdf'
+import { CloseSessionModal } from '../cash-registers/SessionModals'
+import RefundSaleModal from './RefundSaleModal'
+import { successToast } from '../../lib/alerts'
 import { fetchReceiptSetting } from '../../api/receiptSetting'
 import type { ReceiptSetting } from '../../types/receiptSetting'
 
-import type { CashRegister, Customer, ItemCategory, PaymentMethod, Product, RestaurantOption, Sale, SaleItem, Store } from '../../types/api'
+import type { CashRegister, CashRegisterSession, Customer, ItemCategory, PaymentMethod, Product, RestaurantOption, Sale, SaleItem, Store } from '../../types/api'
 import type { GeneralSetting } from '../../types/generalSetting'
 
 
@@ -188,6 +191,13 @@ export default function SaleForm() {
     hasPermissionCode(user, activeOrganizationId, 'admin_panel.customers.manage')
 
 
+  // Fermer la session depuis la vente : mêmes droits que l'API (stores.manage ou fermeture de caisse),
+  // sans avoir accès à la page « Caisses ».
+  const isStoreManager = hasPermissionCode(user, activeOrganizationId, 'admin_panel.stores.manage')
+  // Rembourser : droit large « gestion des magasins » ou droit dédié (même règle que l'API).
+  const canRefund = isStoreManager || hasPermissionCode(user, activeOrganizationId, 'admin_panel.sales.refund')
+  const canCloseSession = isStoreManager || hasPermissionCode(user, activeOrganizationId, 'cash_register.closing')
+
 
   // meta
 
@@ -238,6 +248,10 @@ export default function SaleForm() {
   const [openingSubmitting, setOpeningSubmitting] = useState(false)
 
   const [openingError, setOpeningError] = useState<string | null>(null)
+  // fermeture de session
+  const [sessionToClose, setSessionToClose] = useState<CashRegisterSession | null>(null)
+  const [showRefund, setShowRefund] = useState(false)
+  const [loadingSessionToClose, setLoadingSessionToClose] = useState(false)
 
 
 
@@ -820,6 +834,36 @@ export default function SaleForm() {
   }
 
 
+
+  // La session est relue au clic : le solde théorique doit inclure les dernières ventes.
+  const handleAskCloseSession = async () => {
+    setError(null)
+    setLoadingSessionToClose(true)
+    try {
+      const sessions = await fetchCashRegisterSessions(Number(cashRegisterId))
+      const openSession = sessions.find(session => session.status === 'open')
+      if (!openSession) {
+        setError('Aucune session ouverte pour cette caisse.')
+        return
+      }
+      setSessionToClose(openSession)
+    } catch (e) {
+      setError(getApiErrorMessage(e))
+    } finally {
+      setLoadingSessionToClose(false)
+    }
+  }
+
+  const handleSessionClosed = () => {
+    setSessionToClose(null)
+    if (isConfirmed) handleNewSale()
+    localStorage.removeItem('lynx_sales_store_id')
+    localStorage.removeItem('lynx_sales_cash_register_id')
+    setStoreId('')
+    setCashRegisterId('')
+    setStep('select_store')
+    void successToast('Session fermée')
+  }
 
   const handleNewSale = () => {
 
@@ -2149,6 +2193,17 @@ export default function SaleForm() {
         )
       })()}
 
+      {showRefund && currentSale && (
+        <RefundSaleModal
+          saleId={currentSale.id}
+          onClose={() => setShowRefund(false)}
+          onRefunded={creditNote => {
+            setShowRefund(false)
+            navigate(`/sales/${creditNote.id}/edit`)
+          }}
+        />
+      )}
+
       {/* ── Header sticky ─────────────────────────────────────────────────── */}
 
       <div className="sticky top-0 z-20 rounded-xl border border-gray-200 bg-white/95 shadow-sm backdrop-blur-sm">
@@ -2226,6 +2281,22 @@ export default function SaleForm() {
                   Facture
 
                 </button>
+
+                {canRefund && currentSale && isEdit && (currentSale.type_facture ?? 'FV').toUpperCase() === 'FV' && (
+                  (currentSale.refunds?.length ?? 0) > 0 ? (
+                    <button type="button" disabled title="Cette facture a déjà été remboursée"
+                      className="w-full sm:w-auto inline-flex cursor-not-allowed items-center justify-center gap-1.5 sm:gap-2 rounded-lg border border-gray-200 bg-gray-100 px-4 py-2 text-xs sm:text-sm font-semibold text-gray-400">
+                      <Undo2 className="h-4 w-4" />
+                      Remboursée
+                    </button>
+                  ) : (
+                    <button type="button" onClick={() => setShowRefund(true)}
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-lg border border-red-300 bg-white px-4 py-2 text-xs sm:text-sm font-semibold text-red-600 hover:bg-red-50">
+                      <Undo2 className="h-4 w-4" />
+                      Rembourser
+                    </button>
+                  )
+                )}
 
               </>
 
@@ -2355,22 +2426,44 @@ export default function SaleForm() {
 
             </div>
 
-            {!isConfirmed && (
+            <div className="flex items-center gap-2">
+              {!isConfirmed && (
 
-              <button
+                <button
 
-                type="button"
+                  type="button"
 
-                onClick={() => void handleChangeRegister()}
+                  onClick={() => void handleChangeRegister()}
 
-                className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-sm hover:bg-gray-50 transition active:scale-95"
+                  className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-sm hover:bg-gray-50 transition active:scale-95"
 
-              >
+                >
 
-                Changer
+                  Changer
 
-              </button>
+                </button>
 
+              )}
+              {!isEdit && hasActiveSession && canCloseSession
+                && (isStoreManager || selectedCashRegister?.open_session?.is_mine !== false) && (
+                <button
+                  type="button"
+                  disabled={loadingSessionToClose}
+                  onClick={() => void handleAskCloseSession()}
+                  className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 shadow-sm hover:bg-red-50 transition active:scale-95 disabled:opacity-60"
+                >
+                  Fermer la session
+                </button>
+              )}
+            </div>
+            {sessionToClose && (
+              <CloseSessionModal
+                session={sessionToClose}
+                cashRegisterId={Number(cashRegisterId)}
+                cashRegisterName={selectedRegisterName}
+                onClose={() => setSessionToClose(null)}
+                onClosed={handleSessionClosed}
+              />
             )}
 
           </div>

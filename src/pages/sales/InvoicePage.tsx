@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
-import { Loader2, Printer } from 'lucide-react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { Loader2, Printer, Undo2 } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { fetchSale } from '../../api/sales'
 import { fetchReceiptSetting } from '../../api/receiptSetting'
@@ -9,6 +9,8 @@ import { dgiQrValue } from '../../lib/dgi'
 import { buildSaleTotalsView } from '../../lib/saleVatBreakdown'
 import { invoiceTitle, originInvoiceNumber } from '../../lib/invoiceType'
 import { useAuth } from '../../contexts/useAuth'
+import { hasPermissionCode } from '../../lib/permissions'
+import RefundSaleModal from './RefundSaleModal'
 import { resolveBackendUrl } from '../../lib/url'
 import type { Sale } from '../../types/api'
 import type { ReceiptSetting } from '../../types/receiptSetting'
@@ -96,7 +98,12 @@ const PRINT_STYLES = `
 
 export default function InvoicePage() {
   const { id } = useParams<{ id: string }>()
-  const { currentOrganization } = useAuth()
+  const navigate = useNavigate()
+  const { currentOrganization, user, activeOrganizationId } = useAuth()
+  // Rembourser : droit large « gestion des magasins » ou droit dédié (même règle que l'API).
+  const canRefund = hasPermissionCode(user, activeOrganizationId, 'admin_panel.stores.manage')
+    || hasPermissionCode(user, activeOrganizationId, 'admin_panel.sales.refund')
+  const [showRefund, setShowRefund] = useState(false)
 
   const [sale, setSale] = useState<Sale | null>(null)
   const [receiptSetting, setReceiptSetting] = useState<ReceiptSetting | null>(null)
@@ -147,6 +154,7 @@ export default function InvoicePage() {
   }
 
   const items = sale.items ?? []
+  const alreadyRefunded = (sale.refunds?.length ?? 0) > 0
   // Totaux : Total HT, TVA par groupe, remise, AIB, Total TTC (même détail que le ticket de la caisse).
   const { rows: totalsRows } = buildSaleTotalsView(sale)
   // Facture, avoir ou rachat : titre, et facture d'origine rappelée sur un avoir ou un rachat.
@@ -162,17 +170,52 @@ export default function InvoicePage() {
   return (
     <div className="invoice-page-container min-h-screen bg-slate-200/80 pb-10 print:pb-0 print:bg-white flex flex-col items-center">
 
+      {showRefund && (
+        <RefundSaleModal
+          saleId={sale.id}
+          onClose={() => setShowRefund(false)}
+          onRefunded={creditNote => {
+            setShowRefund(false)
+            navigate(`/sales/${creditNote.id}/invoice`)
+          }}
+        />
+      )}
+
       {/* Toolbar — collée au haut du navigateur, masquée à l'impression */}
       <div className="invoice-toolbar print:hidden sticky top-0 z-10 w-full flex items-center justify-between bg-white border-b border-gray-200 px-6 py-3 shadow-sm mb-8">
         <span className="text-sm font-semibold text-gray-800">{invoiceNumber}</span>
-        <button
-          type="button"
-          onClick={() => window.print()}
-          className="inline-flex items-center gap-2 rounded-lg bg-[#3B82F6] px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-[#2563EB] shadow-sm"
-        >
-          <Printer className="h-4 w-4" />
-          Imprimer
-        </button>
+        <div className="flex items-center gap-3">
+          {canRefund && (sale.type_facture ?? 'FV').toUpperCase() === 'FV' && sale.status === 'confirmed' && (
+            alreadyRefunded ? (
+              <button
+                type="button"
+                disabled
+                title="Cette facture a déjà été remboursée"
+                className="inline-flex cursor-not-allowed items-center gap-2 rounded-lg border border-gray-200 bg-gray-100 px-4 py-2 text-xs sm:text-sm font-semibold text-gray-400"
+              >
+                <Undo2 className="h-4 w-4" />
+                Remboursée
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowRefund(true)}
+                className="inline-flex items-center gap-2 rounded-lg border border-red-300 bg-white px-4 py-2 text-xs sm:text-sm font-semibold text-red-600 hover:bg-red-50"
+              >
+                <Undo2 className="h-4 w-4" />
+                Rembourser
+              </button>
+            )
+          )}
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-2 rounded-lg bg-[#3B82F6] px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-[#2563EB] shadow-sm"
+          >
+            <Printer className="h-4 w-4" />
+            Imprimer
+          </button>
+        </div>
       </div>
 
       {/* Vraie feuille A4 physique : 210mm x 297mm */}

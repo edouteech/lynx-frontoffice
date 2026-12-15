@@ -114,6 +114,18 @@ export async function createSale(body: CreateSalePayload): Promise<Sale> {
   return data
 }
 
+export interface RefundSalePayload {
+  cash_register_id: number
+  payments: CreateSalePaymentPayload[]
+}
+
+// Remboursement TOTAL d'une vente : l'API fabrique elle-même la facture d'avoir à partir de la
+// facture d'origine ; on n'envoie que la caisse (session ouverte à nous) et la répartition par moyen.
+export async function refundSale(id: number | string, body: RefundSalePayload): Promise<Sale> {
+  const { data } = await api.post<Sale>(`/sales/${id}/refund`, body)
+  return data
+}
+
 // Facturation normalisée (Bénin) : même contrat que createSale, mais la normalisation
 // DGI est toujours tentée côté backend pour les ventes créées via cette route — cf.
 // isBeninCountry() (src/lib/dgi.ts) pour décider laquelle des deux appeler.

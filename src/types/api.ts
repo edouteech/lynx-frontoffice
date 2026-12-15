@@ -582,6 +582,8 @@ export interface Sale {
   // Détail des paiements si la vente est réglée par plusieurs moyens à la fois
   // (payment_method_id/payment_method_name ci-dessus reflètent alors "Paiement mixte").
   payments?: SalePayment[]
+  // Avoirs (FA) déjà émis pour cette facture (renvoyés par GET /sales/{id}).
+  refunds?: Sale[]
   created_at: string
   updated_at: string
 }
