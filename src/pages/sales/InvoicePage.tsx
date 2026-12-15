@@ -226,7 +226,7 @@ export default function InvoicePage() {
 
         {/* Bloc en-tête */}
         <div
-          className="invoice-header-block px-10 py-9 mb-8 flex justify-between items-start"
+          className="invoice-header-block px-10 py-9 mb-8 flex justify-between items-center"
           style={{ backgroundColor: '#F3F6FA' }}
         >
           <div>
@@ -244,7 +244,7 @@ export default function InvoicePage() {
             <img
               src={logoUrl}
               alt={currentOrganization?.name ?? 'Logo'}
-              className="max-h-20 max-w-[160px] object-contain"
+              className="max-h-36 max-w-[300px] object-contain"
             />
           )}
         </div>
