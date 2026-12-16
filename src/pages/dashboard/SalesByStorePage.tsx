@@ -369,7 +369,7 @@ export default function SalesByStorePage() {
         render: (v) => formatFcfa(Number(v ?? 0)),
       },
       {
-        key: "total_discount",
+        key: "total_discount_ttc",
         label: "Remises",
         sortable: true,
         align: "right",

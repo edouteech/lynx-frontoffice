@@ -1,8 +1,10 @@
 import type { Paginated, StockAdjustment, StockAdjustmentItem } from '../types/api'
 import { api } from './apiClient'
 
-export async function fetchStockAdjustments(page = 1): Promise<Paginated<StockAdjustment>> {
-  const { data } = await api.get<Paginated<StockAdjustment>>('/stock-adjustments', { params: { page } })
+export async function fetchStockAdjustments(page = 1, q?: string): Promise<Paginated<StockAdjustment>> {
+  const { data } = await api.get<Paginated<StockAdjustment>>('/stock-adjustments', {
+    params: { page, ...(q?.trim() ? { q: q.trim() } : {}) },
+  })
   return data
 }
 

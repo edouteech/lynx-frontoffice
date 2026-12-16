@@ -10,6 +10,8 @@ import { FavoriteCreateModal } from './create'
 
 export default function FavoritesIndex() {
   const [page, setPage] = useState(1)
+  // Recherche côté serveur (la liste est paginée : un filtre local raterait les autres pages).
+  const [searchQuery, setSearchQuery] = useState('')
   const [paginated, setPaginated] = useState<{
     data: Favorite[]
     current_page: number
@@ -25,7 +27,7 @@ export default function FavoritesIndex() {
   const refreshList = useCallback(async () => {
     setError(null)
     try {
-      const res = await fetchFavorites(page)
+      const res = await fetchFavorites(page, searchQuery)
       setPaginated({
         data: res.data,
         current_page: res.current_page,
@@ -35,7 +37,7 @@ export default function FavoritesIndex() {
     } catch (e) {
       setError(getApiErrorMessage(e))
     }
-  }, [page])
+  }, [page, searchQuery])
 
   useEffect(() => {
     let cancelled = false
@@ -43,7 +45,7 @@ export default function FavoritesIndex() {
       setLoading(true)
       setError(null)
       try {
-        const res = await fetchFavorites(page)
+        const res = await fetchFavorites(page, searchQuery)
         if (!cancelled) {
           setPaginated({
             data: res.data,
@@ -65,7 +67,7 @@ export default function FavoritesIndex() {
     return () => {
       cancelled = true
     }
-  }, [page])
+  }, [page, searchQuery])
 
   const handleDelete = useCallback(
     async (f: Favorite) => {
@@ -207,6 +209,10 @@ export default function FavoritesIndex() {
         }}
         searchable
         searchPlaceholder="Rechercher un favori…"
+        onSearch={q => {
+          setSearchQuery(q)
+          setPage(1)
+        }}
         pagination={false}
         serverPagination={
           paginated

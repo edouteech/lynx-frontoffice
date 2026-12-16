@@ -33,6 +33,8 @@ const FREQUENCIES: { value: ValidityFrequency; label: string }[] = [
 
 export default function DiscountsIndex() {
   const [page, setPage] = useState(1)
+  // Recherche côté serveur (la liste est paginée : un filtre local raterait les autres pages).
+  const [searchQuery, setSearchQuery] = useState('')
   const [paginated, setPaginated] = useState<{
     data: Discount[]
     current_page: number
@@ -123,7 +125,7 @@ export default function DiscountsIndex() {
       setLoading(true)
       setError(null)
       try {
-        const res = await fetchDiscounts(page)
+        const res = await fetchDiscounts(page, undefined, undefined, searchQuery)
         if (!cancelled) {
           setPaginated({
             data: res.data,
@@ -145,7 +147,7 @@ export default function DiscountsIndex() {
     return () => {
       cancelled = true
     }
-  }, [page])
+  }, [page, searchQuery])
 
   function resetForm() {
     setName('')
@@ -273,7 +275,7 @@ export default function DiscountsIndex() {
       const actionText = editing ? 'modifiée' : 'créée'
       setShowModal(false)
       resetForm()
-      const res = await fetchDiscounts(page)
+      const res = await fetchDiscounts(page, undefined, undefined, searchQuery)
       setPaginated({
         data: res.data,
         current_page: res.current_page,
@@ -331,7 +333,7 @@ export default function DiscountsIndex() {
       try {
         await deleteDiscount(d.id)
         if (editing?.id === d.id) resetForm()
-        const res = await fetchDiscounts(page)
+        const res = await fetchDiscounts(page, undefined, undefined, searchQuery)
         setPaginated({
           data: res.data,
           current_page: res.current_page,
@@ -357,7 +359,7 @@ export default function DiscountsIndex() {
         })
       }
     },
-    [page, editing?.id]
+    [page, searchQuery, editing?.id]
   )
 
   const handleToggleStatus = useCallback(async (d: Discount, next: boolean) => {
@@ -756,7 +758,7 @@ export default function DiscountsIndex() {
                     ) : (
                       <div className="space-y-0.5">
                         {(() => {
-                          const filtered = productList.filter(p => p.name.toLowerCase().includes(productSearch.toLowerCase()))
+                          const filtered = productList.filter(p => [p.name, p.sku].some(v => v?.toLowerCase().includes(productSearch.toLowerCase())))
                           if (filtered.length === 0) return <p className="py-4 text-center text-xs text-gray-400">Aucun article trouvé.</p>
                           return filtered.map((p) => {
                             const checked = selectedProductIds.includes(p.id)
@@ -1009,6 +1011,10 @@ export default function DiscountsIndex() {
         }}
         searchable
         searchPlaceholder="Rechercher une réduction…"
+        onSearch={q => {
+          setSearchQuery(q)
+          setPage(1)
+        }}
         pagination={false}
         serverPagination={
           paginated

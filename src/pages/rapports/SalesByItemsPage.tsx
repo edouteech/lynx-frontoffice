@@ -274,7 +274,12 @@ export default function SalesByItemsPage() {
         key: "product", 
         label: "Produit", 
         sortable: true,
-        render: (v) => <span className="font-semibold text-gray-900">{String(v)}</span>
+        render: (v, row) => (
+          <div>
+            <span className="font-semibold text-gray-900">{String(v)}</span>
+            {row.sku && <p className="text-xs text-gray-400">{row.sku}</p>}
+          </div>
+        )
       },
       {
         key: "quantity_sold",
@@ -504,7 +509,8 @@ export default function SalesByItemsPage() {
           columns={columns}
           title="Performance détaillée par produit"
           searchable
-          searchPlaceholder="Rechercher un produit…"
+          searchPlaceholder="Rechercher un produit (nom ou SKU)…"
+          searchKeys={['sku']}
           exportFilename="ventes-par-articles"
           emptyMessage={loading ? "Chargement..." : "Aucun article vendu sur cette période"}
           getRowId={(r) => r.product}

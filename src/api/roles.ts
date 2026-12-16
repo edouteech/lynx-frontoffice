@@ -1,8 +1,10 @@
 import type { Paginated, Role } from '../types/api'
 import { api } from './apiClient'
 
-export async function fetchRoles(page = 1): Promise<Paginated<Role>> {
-  const { data } = await api.get<Paginated<Role>>('/roles', { params: { page } })
+export async function fetchRoles(page = 1, q?: string): Promise<Paginated<Role>> {
+  const { data } = await api.get<Paginated<Role>>('/roles', {
+    params: { page, ...(q?.trim() ? { q: q.trim() } : {}) },
+  })
   return data
 }
 

@@ -2,7 +2,7 @@ import React, { useMemo, useState, useEffect, useCallback } from "react";
 import { Filter, Wallet, CreditCard, Landmark, Receipt, RotateCcw, Loader2, AlertCircle } from "lucide-react";
 import SummaryTable, { type SummaryColumn } from "../../components/SummaryTable";
 import { DateRangePicker } from "../../components/DateRangePicker";
-import { fetchDetailedSummary, type DetailedSummary } from "../../api/salesSummary";
+import { fetchDetailedSummary, type DetailedSummary, type DetailedSummaryResponse } from "../../api/salesSummary";
 
 /* ================= FORMAT UTILS ================= */
 
@@ -81,7 +81,7 @@ export default function DetailedSummaryPage() {
   const [to, setTo] = useState(defaultTo);
   const [data, setData] = useState<DetailedSummary[]>([]);
   const [categories, setCategories] = useState<{ id: number; name: string }[]>([]);
-  const [paymentMethods, setPaymentMethods] = useState<{ id: number; name: string }[]>([]);
+  const [paymentMethods, setPaymentMethods] = useState<DetailedSummaryResponse['payment_methods']>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -121,24 +121,17 @@ export default function DetailedSummaryPage() {
   const grandTotal = useMemo(() => data.find(r => r.rowType === 'grandtotal'), [data]);
   const totalSales = grandTotal?.total_vente ?? 0;
   
-  const totalCash = useMemo(() => {
-    const cashPm = paymentMethods.find(pm => 
-      pm.name.toLowerCase().includes('espece') || 
-      pm.name.toLowerCase().includes('cash') || 
-      pm.name.toLowerCase().includes('liquide')
-    );
-    return cashPm ? (grandTotal?.payments[cashPm.id] ?? 0) : 0;
-  }, [paymentMethods, grandTotal]);
-  
-  const totalMomo = useMemo(() => {
-    const momoPm = paymentMethods.find(pm => 
-      pm.name.toLowerCase().includes('momo') || 
-      pm.name.toLowerCase().includes('mobile') || 
-      pm.name.toLowerCase().includes('mtn') || 
-      pm.name.toLowerCase().includes('moov')
-    );
-    return momoPm ? (grandTotal?.payments[momoPm.id] ?? 0) : 0;
-  }, [paymentMethods, grandTotal]);
+  // Espèces et mobile money reconnus par la catégorie du moyen (is_cash / is_mobile_money), comme la
+  // clôture de caisse, et non par le nom choisi par le client. Tous les moyens de la catégorie sont additionnés.
+  const totalCash = useMemo(
+    () => paymentMethods.filter(pm => pm.is_cash).reduce((sum, pm) => sum + Number(grandTotal?.payments[pm.id] ?? 0), 0),
+    [paymentMethods, grandTotal],
+  );
+
+  const totalMomo = useMemo(
+    () => paymentMethods.filter(pm => pm.is_mobile_money).reduce((sum, pm) => sum + Number(grandTotal?.payments[pm.id] ?? 0), 0),
+    [paymentMethods, grandTotal],
+  );
 
   const totalExpenses = grandTotal?.depenses ?? 0;
 
@@ -181,9 +174,7 @@ export default function DetailedSummaryPage() {
           label: pm.name.toUpperCase(),
           align: "right",
           render: (v) => {
-            const isHighlight = pm.name.toLowerCase().includes('momo') || 
-                              pm.name.toLowerCase().includes('espece') ||
-                              pm.name.toLowerCase().includes('mobile');
+            const isHighlight = pm.is_cash || pm.is_mobile_money;
             return (
               <span className={isHighlight ? "font-bold text-emerald-700" : ""}>
                 {v ? formatNumber(Number(v)) : '0'}

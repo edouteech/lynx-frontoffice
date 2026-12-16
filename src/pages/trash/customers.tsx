@@ -8,6 +8,8 @@ import type { Customer } from '../../types/api'
 
 export default function TrashCustomers() {
   const [page, setPage] = useState(1)
+  // Recherche côté serveur (la liste est paginée : un filtre local raterait les autres pages).
+  const [searchQuery, setSearchQuery] = useState('')
   const [paginated, setPaginated] = useState<{
     data: Customer[]
     current_page: number
@@ -22,7 +24,7 @@ export default function TrashCustomers() {
     setLoading(true)
     setError(null)
     try {
-      const res = await fetchCustomers(page, undefined, true)
+      const res = await fetchCustomers(page, searchQuery.trim() || undefined, true)
       setPaginated({
         data: res.data,
         current_page: res.current_page,
@@ -35,7 +37,7 @@ export default function TrashCustomers() {
     } finally {
       setLoading(false)
     }
-  }, [page])
+  }, [page, searchQuery])
 
   useEffect(() => {
     void loadData()
@@ -150,6 +152,10 @@ export default function TrashCustomers() {
         }}
         searchable
         searchPlaceholder="Rechercher un client supprimé…"
+        onSearch={q => {
+          setSearchQuery(q)
+          setPage(1)
+        }}
         pagination={false}
         serverPagination={
           paginated

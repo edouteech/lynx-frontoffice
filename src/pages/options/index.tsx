@@ -10,6 +10,8 @@ import { OptionCreateModal } from './create'
 
 export default function OptionsIndex() {
   const [page, setPage] = useState(1)
+  // Recherche côté serveur (la liste est paginée : un filtre local raterait les autres pages).
+  const [searchQuery, setSearchQuery] = useState('')
   const [paginated, setPaginated] = useState<{
     data: Option[]
     current_page: number
@@ -25,7 +27,7 @@ export default function OptionsIndex() {
   const refreshList = useCallback(async () => {
     setError(null)
     try {
-      const res = await fetchOptions(page)
+      const res = await fetchOptions(page, searchQuery)
       setPaginated({
         data: res.data,
         current_page: res.current_page,
@@ -35,7 +37,7 @@ export default function OptionsIndex() {
     } catch (e) {
       setError(getApiErrorMessage(e))
     }
-  }, [page])
+  }, [page, searchQuery])
 
   useEffect(() => {
     let cancelled = false
@@ -43,7 +45,7 @@ export default function OptionsIndex() {
       setLoading(true)
       setError(null)
       try {
-        const res = await fetchOptions(page)
+        const res = await fetchOptions(page, searchQuery)
         if (!cancelled) {
           setPaginated({
             data: res.data,
@@ -65,7 +67,7 @@ export default function OptionsIndex() {
     return () => {
       cancelled = true
     }
-  }, [page])
+  }, [page, searchQuery])
 
   const handleDelete = useCallback(
     async (o: Option) => {
@@ -198,6 +200,10 @@ export default function OptionsIndex() {
         }}
         searchable
         searchPlaceholder="Rechercher une option…"
+        onSearch={q => {
+          setSearchQuery(q)
+          setPage(1)
+        }}
         pagination={false}
         serverPagination={
           paginated

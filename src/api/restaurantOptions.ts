@@ -3,10 +3,12 @@ import type { Paginated, RestaurantOption } from '../types/api'
 
 export async function fetchRestaurantOptions(
   page = 1,
-  per_page?: number
+  per_page?: number,
+  q?: string
 ): Promise<Paginated<RestaurantOption>> {
   const params: Record<string, string | number> = { page }
   if (per_page !== undefined) params.per_page = per_page
+  if (q?.trim()) params.q = q.trim()
   const { data } = await api.get<Paginated<RestaurantOption>>('/restaurant-options', {
     params,
   })

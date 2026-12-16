@@ -64,6 +64,8 @@ export interface DataTableProps<T extends object> {
   loading?: boolean
   searchable?: boolean
   searchPlaceholder?: string
+  /** Champs cherchés en plus des colonnes affichées (ex. la référence « sku »). */
+  searchKeys?: string[]
   /** Si fourni, la recherche est déléguée au serveur (debounce ~300ms) au lieu de filtrer `data` localement. */
   onSearch?: (query: string) => void
   customFilters?: ReactNode
@@ -119,6 +121,8 @@ function actionClass(variant: Action<never>['variant']) {
   }
 }
 
+const NO_KEYS: string[] = []
+
 export default function DataTable<T extends object>({
   data,
   columns,
@@ -126,6 +130,7 @@ export default function DataTable<T extends object>({
   loading = false,
   searchable = true,
   searchPlaceholder = 'Rechercher…',
+  searchKeys = NO_KEYS,
   onSearch,
   customFilters,
   title,
@@ -174,11 +179,8 @@ export default function DataTable<T extends object>({
     if (searchTerm && !onSearch) {
       const q = searchTerm.toLowerCase()
       result = result.filter((item) =>
-        columns.some((col) => {
-          const v = getNestedValue(
-            item as Record<string, unknown>,
-            String(col.key)
-          )
+        [...columns.map((col) => String(col.key)), ...searchKeys].some((key) => {
+          const v = getNestedValue(item as Record<string, unknown>, key)
           return v?.toString().toLowerCase().includes(q)
         })
       )
@@ -198,7 +200,7 @@ export default function DataTable<T extends object>({
     }
 
     return result
-  }, [data, searchTerm, onSearch, sortColumn, sortDirection, columns])
+  }, [data, searchTerm, onSearch, sortColumn, sortDirection, columns, searchKeys])
 
   const isServer = !!serverPagination
   const totalItems = processed.length
@@ -244,10 +246,21 @@ export default function DataTable<T extends object>({
     setJumpPageInput('')
   }
 
+  // Garde-fou : sur une liste paginée par le serveur, un filtre local ne voit que la page affichée
+  // (les éléments des autres pages restent introuvables). Sans `onSearch`, pas de barre de recherche.
+  const searchEnabled = searchable && (!serverPagination || !!onSearch)
+  useEffect(() => {
+    if (import.meta.env.DEV && searchable && serverPagination && !onSearch) {
+      console.warn(
+        "DataTable : `serverPagination` sans `onSearch` — la recherche est masquée (un filtre local ne verrait que la page affichée). Branchez la recherche côté serveur."
+      )
+    }
+  }, [searchable, serverPagination, onSearch])
+
   const showToolbar =
     title ||
     description ||
-    searchable ||
+    searchEnabled ||
     customFilters ||
     exportFilename
 
@@ -350,11 +363,8 @@ export default function DataTable<T extends object>({
         if (searchTerm && !onSearch) {
           const q = searchTerm.toLowerCase()
           allItems = allItems.filter((item) =>
-            columns.some((col) => {
-              const v = getNestedValue(
-                item as Record<string, unknown>,
-                String(col.key)
-              )
+            [...columns.map((col) => String(col.key)), ...searchKeys].some((key) => {
+              const v = getNestedValue(item as Record<string, unknown>, key)
               return v?.toString().toLowerCase().includes(q)
             })
           )
@@ -388,7 +398,7 @@ export default function DataTable<T extends object>({
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {customFilters}
-              {searchable && (
+              {searchEnabled && (
                 <div className="relative min-w-[200px] flex-1 lg:max-w-xs lg:flex-initial">
                   <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
                   <input

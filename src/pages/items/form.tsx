@@ -352,6 +352,10 @@ export default function ItemFormPage() {
         setSupplementMin(p.supplement_qte_min != null ? String(p.supplement_qte_min) : '')
         setSupplementMax(p.supplement_qte_max != null ? String(p.supplement_qte_max) : '')
         if (p.color) setColor(p.color)
+        // Plat composé : la recette sert dès l'onglet Article (coût calculé, non modifiable).
+        if (p.type === 'composite') {
+          fetchProductComponents(String(p.id)).then(setComponents).catch(console.error)
+        }
         if (p.image_url) {
           const { resolveBackendUrl } = await import('../../lib/url')
           setImagePreview(resolveBackendUrl(p.image_url))
@@ -1009,18 +1013,23 @@ export default function ItemFormPage() {
                   <Field
                     label="Coûts"
                     hint={type === 'composite' && activeComponents.length > 0
-                      ? `Calculé depuis les composants : ${totalCompositePurchase.toLocaleString('fr-FR')} CFA`
+                      ? 'Calculé automatiquement depuis la recette (quantité × coût de chaque composant)'
                       : 'Prix d\'achat fournisseur TTC'}
                   >
                     <div className="relative">
-                      <Inp type="number" min="0" value={purchasePrice} onChange={e => setPurchasePrice(e.target.value)} placeholder="0.00" className="pr-12" />
+                      {/* Plat avec recette : l'API impose le coût de la recette, le champ n'est donc pas modifiable. */}
+                      {type === 'composite' && activeComponents.length > 0 ? (
+                        <Inp type="number" value={totalCompositePurchase.toFixed(2)} readOnly disabled className="pr-12 bg-gray-50" />
+                      ) : (
+                        <Inp type="number" min="0" value={purchasePrice} onChange={e => setPurchasePrice(e.target.value)} placeholder="0.00" className="pr-12" />
+                      )}
                       <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400">CFA</span>
                     </div>
                   </Field>
                   <Field
                     label="Prix"
                     required
-                    hint={type === 'composite' && activeComponents.length > 0
+                    hint={type === 'composite' && totalCompositeSelling > 0
                       ? `Calculé depuis les composants : ${totalCompositeSelling.toLocaleString('fr-FR')} CFA`
                       : taxInclusive ? 'Prix de vente TTC' : 'Prix de vente HT'}
                   >
@@ -1395,7 +1404,7 @@ export default function ItemFormPage() {
                             {comp.child_sku && <p className="text-xs text-gray-400">{comp.child_sku}</p>}
                           </td>
                           <td className="px-4 py-3 text-center">{comp.quantity}</td>
-                          <td className="px-4 py-3 text-right">{comp.total.toLocaleString('fr-FR')} CFA</td>
+                          <td className="px-4 py-3 text-right">{(comp.purchase_total ?? 0).toLocaleString('fr-FR')} CFA</td>
                           <td className="px-4 py-3 text-center">
                             <button type="button" onClick={() => void handleRemoveComponent(comp.id)}
                               className="rounded-lg p-1.5 text-red-500 hover:bg-red-50">
@@ -1418,7 +1427,7 @@ export default function ItemFormPage() {
                   </div>
                 </div>
                 <p className="mt-2 text-xs text-gray-400">
-                  Ces totaux sont reportés automatiquement dans les champs Coûts et Prix de l'onglet Article si ceux-ci sont vides.
+                  Le prix d'achat total devient le coût de l'article. Le prix de vente total est reporté dans le champ Prix s'il est vide.
                 </p>
               </>
             )}

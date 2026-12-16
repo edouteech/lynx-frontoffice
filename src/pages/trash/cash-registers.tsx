@@ -8,6 +8,8 @@ import type { CashRegister } from '../../types/api'
 
 export default function TrashCashRegisters() {
   const [page, setPage] = useState(1)
+  // Recherche côté serveur (la liste est paginée : un filtre local raterait les autres pages).
+  const [searchQuery, setSearchQuery] = useState('')
   const [paginated, setPaginated] = useState<{
     data: CashRegister[]
     current_page: number
@@ -22,7 +24,7 @@ export default function TrashCashRegisters() {
     setLoading(true)
     setError(null)
     try {
-      const res = await fetchCashRegisters(page, undefined, undefined, true)
+      const res = await fetchCashRegisters(page, undefined, undefined, true, searchQuery)
       setPaginated({
         data: res.data,
         current_page: res.current_page,
@@ -35,7 +37,7 @@ export default function TrashCashRegisters() {
     } finally {
       setLoading(false)
     }
-  }, [page])
+  }, [page, searchQuery])
 
   useEffect(() => {
     void loadData()
@@ -134,6 +136,10 @@ export default function TrashCashRegisters() {
         }}
         searchable
         searchPlaceholder="Rechercher une caisse supprimée…"
+        onSearch={q => {
+          setSearchQuery(q)
+          setPage(1)
+        }}
         pagination={false}
         serverPagination={
           paginated

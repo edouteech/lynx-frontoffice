@@ -19,6 +19,9 @@ export default function CustomersIndex() {
   // est réservée au propriétaire.
   const canFullManage = hasPermissionCode(user, activeOrganizationId, 'admin_panel.stores.manage')
   const [page, setPage] = useState(1)
+  // Recherche déléguée au serveur : la liste est paginée (100 par page), un filtre local
+  // ne verrait jamais les clients des autres pages.
+  const [searchQuery, setSearchQuery] = useState('')
   const [paginated, setPaginated] = useState<{
     data: Customer[]
     current_page: number
@@ -34,7 +37,7 @@ export default function CustomersIndex() {
   const refreshList = useCallback(async () => {
     setError(null)
     try {
-      const res = await fetchCustomers(page)
+      const res = await fetchCustomers(page, searchQuery.trim() || undefined)
       setPaginated({
         data: res.data,
         current_page: res.current_page,
@@ -44,7 +47,7 @@ export default function CustomersIndex() {
     } catch (e) {
       setError(getApiErrorMessage(e))
     }
-  }, [page])
+  }, [page, searchQuery])
 
   useEffect(() => {
     let cancelled = false
@@ -52,7 +55,7 @@ export default function CustomersIndex() {
       setLoading(true)
       setError(null)
       try {
-        const res = await fetchCustomers(page)
+        const res = await fetchCustomers(page, searchQuery.trim() || undefined)
         if (!cancelled) {
           setPaginated({
             data: res.data,
@@ -74,7 +77,7 @@ export default function CustomersIndex() {
     return () => {
       cancelled = true
     }
-  }, [page])
+  }, [page, searchQuery])
 
   const handleDelete = useCallback(
     async (c: Customer) => {
@@ -104,7 +107,7 @@ export default function CustomersIndex() {
 
       try {
         await deleteCustomer(c.id)
-        const res = await fetchCustomers(page)
+        const res = await fetchCustomers(page, searchQuery.trim() || undefined)
         setPaginated({
           data: res.data,
           current_page: res.current_page,
@@ -130,7 +133,7 @@ export default function CustomersIndex() {
         })
       }
     },
-    [page]
+    [page, searchQuery]
   )
 
   const columns: Column<Customer>[] = useMemo(
@@ -252,6 +255,10 @@ export default function CustomersIndex() {
         }}
         searchable
         searchPlaceholder="Rechercher un client…"
+        onSearch={(q) => {
+          setSearchQuery(q)
+          setPage(1)
+        }}
         serverPagination={
           paginated
             ? {

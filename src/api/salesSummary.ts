@@ -71,7 +71,8 @@ export interface DetailedSummaryResponse {
   success: boolean;
   data: DetailedSummary[];
   categories: { id: number; name: string }[];
-  payment_methods: { id: number; name: string }[];
+  /** is_cash / is_mobile_money : catégorie du moyen (espèces, mobile money), sans deviner d'après le nom. */
+  payment_methods: { id: number; name: string; is_cash: boolean; is_mobile_money: boolean }[];
 }
 
 /* ================= API ================= */

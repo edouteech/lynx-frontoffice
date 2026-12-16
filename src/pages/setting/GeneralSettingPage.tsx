@@ -231,12 +231,12 @@ export default function GeneralSettingPage() {
         checked: data.negative_stock_alerts,
       },
       {
-        key: 'item_buyback' as const,
+        key: 'item_buybacks' as const,
         title: "Rachats d'articles",
         description:
           "Activer la fonctionnalité de rachat d'articles au sein de l'entreprise.",
         icon: <ShoppingCart className="h-5 w-5" />,
-        checked: data.item_buyback,
+        checked: data.item_buybacks,
       },
       /*
       {
@@ -313,7 +313,7 @@ export default function GeneralSettingPage() {
           | 'customer_display'
           | 'low_stock_notifications'
           | 'negative_stock_alerts'
-          | 'item_buyback'
+          | 'item_buybacks'
           | 'payment_methods'
           | 'customer_account_payments'
           | 'commission'

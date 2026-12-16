@@ -34,19 +34,21 @@ export default function StockAdjustmentsIndex() {
   } | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  // Recherche côté serveur (la liste est paginée : un filtre local raterait les autres pages).
+  const [searchQuery, setSearchQuery] = useState('')
 
   const load = useCallback(async (p: number) => {
     setLoading(true)
     setError(null)
     try {
-      const res = await fetchStockAdjustments(p)
+      const res = await fetchStockAdjustments(p, searchQuery)
       setPaginated({ data: res.data, current_page: res.current_page, last_page: res.last_page, total: res.total })
     } catch (e) {
       setError(getApiErrorMessage(e))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [searchQuery])
 
   useEffect(() => { void load(page) }, [page, load])
 
@@ -161,6 +163,10 @@ export default function StockAdjustmentsIndex() {
         loading={loading && !paginated}
         searchable
         searchPlaceholder="Rechercher un ajustement…"
+        onSearch={q => {
+          setSearchQuery(q)
+          setPage(1)
+        }}
         serverPagination={
           paginated
             ? { currentPage: paginated.current_page, lastPage: paginated.last_page, total: paginated.total, onPageChange: p => setPage(p), disabled: loading }

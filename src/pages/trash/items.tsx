@@ -8,6 +8,8 @@ import type { Product } from '../../types/api'
 
 export default function TrashItems() {
   const [page, setPage] = useState(1)
+  // Recherche côté serveur (la liste est paginée : un filtre local raterait les autres pages).
+  const [searchQuery, setSearchQuery] = useState('')
   const [paginated, setPaginated] = useState<{
     data: Product[]
     current_page: number
@@ -25,6 +27,7 @@ export default function TrashItems() {
       const res = await fetchProducts({
         page,
         only_trashed: true,
+        search: searchQuery.trim() || undefined,
       })
       setPaginated({
         data: res.data,
@@ -38,7 +41,7 @@ export default function TrashItems() {
     } finally {
       setLoading(false)
     }
-  }, [page])
+  }, [page, searchQuery])
 
   useEffect(() => {
     void loadData()
@@ -198,6 +201,10 @@ export default function TrashItems() {
         onExportAll={() => fetchAllProducts({ only_trashed: true })}
         searchable
         searchPlaceholder="Rechercher un article supprimé…"
+        onSearch={q => {
+          setSearchQuery(q)
+          setPage(1)
+        }}
         pagination={false}
         serverPagination={
           paginated

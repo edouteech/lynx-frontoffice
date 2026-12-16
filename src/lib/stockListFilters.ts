@@ -15,6 +15,8 @@ export type StockListFilters = {
   status?: string
   /** Centrale d'achat (commandes centrale uniquement). */
   centerId?: number
+  /** Recherche libre (n°, note, utilisateur, magasin, fournisseur…), traitée par le serveur. */
+  q?: string
 }
 
 /** Paramètres de requête attendus par l'API, sans les valeurs vides. */
@@ -28,5 +30,6 @@ export function stockListParams(filters?: StockListFilters): Record<string, stri
   if (filters.toStoreId) params.to_store_id = filters.toStoreId
   if (filters.status) params.status = filters.status
   if (filters.centerId) params.purchasing_center_id = filters.centerId
+  if (filters.q?.trim()) params.q = filters.q.trim()
   return params
 }

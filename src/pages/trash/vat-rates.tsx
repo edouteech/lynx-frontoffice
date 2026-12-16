@@ -34,6 +34,8 @@ export default function TrashVatRates() {
   const organizationId = activeOrganizationId
 
   const [page, setPage] = useState(1)
+  // Recherche côté serveur (la liste est paginée : un filtre local raterait les autres pages).
+  const [searchQuery, setSearchQuery] = useState('')
   const [paginated, setPaginated] = useState<{
     data: VatRate[]
     current_page: number
@@ -48,7 +50,7 @@ export default function TrashVatRates() {
     setLoading(true)
     setError(null)
     try {
-      const res = await fetchVatRates(page, true)
+      const res = await fetchVatRates(page, true, undefined, searchQuery)
       setPaginated({
         data: res.data,
         current_page: res.current_page,
@@ -61,7 +63,7 @@ export default function TrashVatRates() {
     } finally {
       setLoading(false)
     }
-  }, [page])
+  }, [page, searchQuery])
 
   useEffect(() => {
     void loadData()
@@ -163,6 +165,10 @@ export default function TrashVatRates() {
         }}
         searchable
         searchPlaceholder="Rechercher une TVA supprimée…"
+        onSearch={q => {
+          setSearchQuery(q)
+          setPage(1)
+        }}
         pagination={false}
         serverPagination={
           paginated

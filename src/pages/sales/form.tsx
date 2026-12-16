@@ -3,15 +3,15 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 
 import {
-  AlertTriangle, ArrowLeft, ArrowRight, ChevronDown, FileText, Loader2,
-  LockOpen, Plus, Receipt, Save, ShoppingBag, Store as StoreIcon, Trash2
+  AlertTriangle, ArrowLeft, ChevronDown, FileText, Loader2,
+  Plus, Receipt, Save, ShoppingBag, Trash2, Undo2
 } from 'lucide-react'
 
 import { pdf } from '@react-pdf/renderer'
 
 import {
 
-  fetchSale, createSale, createSaleDgi, updateSale,
+  fetchSale, fetchSales, createSale, createSaleDgi, updateSale,
 
   addSaleItem, updateSaleItem, removeSaleItem,
 
@@ -31,24 +31,25 @@ import { GlobalDiscountFields, LineDiscountModal } from './SaleDiscountControls'
 import type { LineDiscountChoice } from './SaleDiscountControls'
 import { LineExtrasModal } from './LineExtrasModal'
 
-import { fetchStores } from '../../api/stores'
 
-import { fetchCashRegisters } from '../../api/cashRegisters'
 
 import { fetchProducts } from '../../api/products'
 
 import { fetchItemCategories } from '../../api/itemCategories'
 
-import { fetchCustomers, createCustomer } from '../../api/customer'
+import { fetchCustomers, fetchCustomer, createCustomer } from '../../api/customer'
+import ServerSearchSelect from '../../components/ServerSearchSelect'
 import { PhoneInput } from '../../components/PhoneInput'
 import { telephoneForApi } from '../../lib/phoneValue'
 import Modal from '../../components/Modal'
+import CashRegisterSetupScreens from '../../components/CashRegisterSetupScreens'
+import { useCashRegisterSetup } from '../../lib/useCashRegisterSetup'
 
 import { fetchStorePaymentMethods } from '../../api/paymentMethods'
 
 import { fetchRestaurantOptions } from '../../api/restaurantOptions'
 
-import { openCashRegisterSession } from '../../api/cashRegisterSessions'
+import { fetchCashRegisterSessions } from '../../api/cashRegisterSessions'
 
 import { getApiErrorMessage } from '../../lib/apiError'
 
@@ -62,10 +63,14 @@ import Swal from 'sweetalert2'
 import QRCode from 'qrcode'
 
 import SalePdf from './SalePdf'
+import { CloseSessionModal } from '../cash-registers/SessionModals'
+import RefundSaleModal from './RefundSaleModal'
+import { successToast } from '../../lib/alerts'
+import { invoiceTitle, isCreditDocument, originInvoiceNumber } from '../../lib/invoiceType'
 import { fetchReceiptSetting } from '../../api/receiptSetting'
 import type { ReceiptSetting } from '../../types/receiptSetting'
 
-import type { CashRegister, Customer, ItemCategory, PaymentMethod, Product, RestaurantOption, Sale, SaleItem, Store } from '../../types/api'
+import type { CashRegisterSession, Customer, ItemCategory, PaymentMethod, Product, RestaurantOption, Sale, SaleItem } from '../../types/api'
 import type { GeneralSetting } from '../../types/generalSetting'
 
 
@@ -187,12 +192,23 @@ export default function SaleForm() {
     hasPermissionCode(user, activeOrganizationId, 'admin_panel.stores.manage') ||
     hasPermissionCode(user, activeOrganizationId, 'admin_panel.customers.manage')
 
+  // Fermer la session depuis la vente : mêmes droits que l'API (stores.manage ou fermeture de caisse),
+  // sans avoir accès à la page « Caisses ».
+  const isStoreManager = hasPermissionCode(user, activeOrganizationId, 'admin_panel.stores.manage')
+  // Rembourser : droit large « gestion des magasins » ou droit dédié (même règle que l'API).
+  const canRefund = isStoreManager || hasPermissionCode(user, activeOrganizationId, 'admin_panel.sales.refund')
+  const canCloseSession = isStoreManager || hasPermissionCode(user, activeOrganizationId, 'cash_register.closing')
+
 
 
   // meta
 
-  const [stores, setStores] = useState<Store[]>([])
+  // Parcours magasin / caisse / session : le même que celui des rachats (voir useCashRegisterSetup).
+  const setup = useCashRegisterSetup({ allowNoRegister: true, enabled: !isEdit })
+  const { step, stores, cashRegisters, storeId, setStoreId, cashRegisterId, setCashRegisterId, resetSelection } = setup
 
+  // `customers` : clients connus du formulaire (recherche de nom, remise, AIB, solde du client
+  // sélectionné) ; la liste déroulante, elle, interroge le serveur (ServerSearchSelect).
   const [customers, setCustomers] = useState<Customer[]>([])
 
   const [productResults, setProductResults] = useState<Product[]>([])
@@ -207,7 +223,6 @@ export default function SaleForm() {
 
   const [categories, setCategories] = useState<ItemCategory[]>([])
 
-  const [cashRegisters, setCashRegisters] = useState<CashRegister[]>([])
 
   const [storePaymentMethods, setStorePaymentMethods] = useState<PaymentMethod[]>([])
 
@@ -223,31 +238,27 @@ export default function SaleForm() {
 
   // selection steps state
 
-  const [step, setStep] = useState<'loading' | 'select_store' | 'select_register' | 'open_session' | 'sale_form'>('loading')
 
-  const [loadingRegisters, setLoadingRegisters] = useState(false)
 
 
 
   // session open states
 
-  const [openingBalance, setOpeningBalance] = useState('0')
 
-  const [openingNote, setOpeningNote] = useState('')
 
-  const [openingSubmitting, setOpeningSubmitting] = useState(false)
 
-  const [openingError, setOpeningError] = useState<string | null>(null)
+  // fermeture de session
+  const [sessionToClose, setSessionToClose] = useState<CashRegisterSession | null>(null)
+  const [showRefund, setShowRefund] = useState(false)
+  const [loadingSessionToClose, setLoadingSessionToClose] = useState(false)
 
 
 
   // header
 
-  const [storeId, setStoreId] = useState('')
 
   const [customerId, setCustomerId] = useState('')
 
-  const [cashRegisterId, setCashRegisterId] = useState('')
 
   // Paiement par un ou plusieurs moyens à la fois — un seul rang = comportement
   // historique (montant implicite = total) ; 2+ rangs = paiement mixte, montants saisis
@@ -329,9 +340,6 @@ export default function SaleForm() {
 
   const [showProductDropdown, setShowProductDropdown] = useState(false)
 
-  const [customerSearchQuery, setCustomerSearchQuery] = useState('')
-
-  const [showCustomerDropdown, setShowCustomerDropdown] = useState(false)
   const [showCustomerModal, setShowCustomerModal] = useState(false)
   const [newCustomerName, setNewCustomerName] = useState('')
   const [newCustomerPhone, setNewCustomerPhone] = useState('')
@@ -409,123 +417,17 @@ export default function SaleForm() {
 
 
 
-  // ── Load meta & Handle Session Persistence ──────────────────────────────────
-
+  // ── Chargement des données annexes (le parcours magasin/caisse est géré par useCashRegisterSetup) ──
   useEffect(() => {
-
-    Promise.all([fetchStores(1), fetchItemCategories(1), fetchCustomers(1), fetchGeneralSetting()])
-
-      .then(async ([strs, cats, custs, setting]) => {
-
-        setStores(strs.data)
-
+    Promise.all([fetchItemCategories(1), fetchCustomers(1), fetchGeneralSetting()])
+      .then(([cats, custs, setting]) => {
         setCategories(cats.data)
-
         setCustomers(custs.data)
-
         setGeneralSetting(setting)
-
-
-
-        if (isEdit) {
-
-          setStep('sale_form')
-
-          setLoadingMeta(false)
-
-          return
-
-        }
-
-
-
-        const storedStoreId = localStorage.getItem('lynx_sales_store_id')
-
-        const storedRegisterId = localStorage.getItem('lynx_sales_cash_register_id')
-
-
-
-        if (storedStoreId && storedRegisterId) {
-
-          if (storedRegisterId === 'none') {
-
-            setStoreId(storedStoreId)
-
-            setCashRegisterId('')
-
-            setStep('sale_form')
-
-            return
-
-          }
-
-          try {
-
-            setLoadingRegisters(true)
-
-            const regs = await fetchCashRegisters(1, undefined, storedStoreId)
-
-            setCashRegisters(regs.data)
-
-            
-
-            const activeReg = regs.data.find(r => String(r.id) === storedRegisterId)
-
-            if (activeReg) {
-
-              setStoreId(storedStoreId)
-
-              setCashRegisterId(storedRegisterId)
-
-
-
-              if (activeReg.open_session) {
-
-                setStep('sale_form')
-
-              } else {
-
-                setStep('open_session')
-
-                // (pas de pré-remplissage du solde)
-
-              }
-
-            } else {
-
-              localStorage.removeItem('lynx_sales_store_id')
-
-              localStorage.removeItem('lynx_sales_cash_register_id')
-
-              setStep('select_store')
-
-            }
-
-          } catch (err) {
-
-            console.error('Persistence validation failed', err)
-
-            setStep('select_store')
-
-          } finally {
-
-            setLoadingRegisters(false)
-
-          }
-
-        } else {
-
-          setStep('select_store')
-
-        }
-
       })
-
       .catch(console.error)
-
       .finally(() => setLoadingMeta(false))
-
-  }, [isEdit])
+  }, [])
 
 
 
@@ -539,19 +441,9 @@ export default function SaleForm() {
 
       const productDropdown = target.closest('[data-product-dropdown]')
 
-      const customerDropdown = target.closest('[data-customer-dropdown]')
-
-
-
       if (!productDropdown && showProductDropdown) {
 
         setShowProductDropdown(false)
-
-      }
-
-      if (!customerDropdown && showCustomerDropdown) {
-
-        setShowCustomerDropdown(false)
 
       }
 
@@ -563,7 +455,7 @@ export default function SaleForm() {
 
     return () => document.removeEventListener('mousedown', handleClickOutside)
 
-  }, [showProductDropdown, showCustomerDropdown])
+  }, [showProductDropdown])
 
 
 
@@ -626,17 +518,16 @@ export default function SaleForm() {
 
       .finally(() => setLoadingSale(false))
 
-  }, [id, isEdit])
+  }, [id, isEdit, setStoreId, setCashRegisterId])
 
 
 
-  // ── Charger caisses + moyens de paiement quand le magasin change ──────────
+  // ── Charger les moyens de paiement et options quand le magasin change ──────────
 
   useEffect(() => {
 
     if (!storeId) {
 
-      setCashRegisters([])
 
       setStorePaymentMethods([])
 
@@ -648,15 +539,13 @@ export default function SaleForm() {
 
     Promise.all([
 
-      fetchCashRegisters(1, undefined, storeId),
 
       fetchStorePaymentMethods(storeId),
 
       fetchRestaurantOptions(1),
 
-    ]).then(([regs, methods, opts]) => {
+    ]).then(([methods, opts]) => {
 
-      setCashRegisters(regs.data)
 
       setStorePaymentMethods(methods)
 
@@ -674,108 +563,6 @@ export default function SaleForm() {
     }).catch(console.error)
 
   }, [storeId])
-
-
-
-  // ── Handlers pour les étapes de sélection de caisse ─────────────────────────
-
-  const handleSelectStore = (id: number) => {
-
-    setStoreId(String(id))
-
-    setStep('select_register')
-
-  }
-
-
-
-  const handleSelectRegister = async (register: CashRegister) => {
-
-    if (register.open_session && register.open_session.is_mine === false) {
-
-      setError('Cette caisse est en cours d\'utilisation sur un autre appareil.')
-
-      return
-
-    }
-
-    setCashRegisterId(String(register.id))
-
-    if (register.open_session) {
-
-      localStorage.setItem('lynx_sales_store_id', storeId)
-
-      localStorage.setItem('lynx_sales_cash_register_id', String(register.id))
-
-      setStep('sale_form')
-
-    } else {
-
-      setStep('open_session')
-
-      setOpeningBalance('0')
-
-    }
-
-  }
-
-
-
-  const handleOpenSession = async () => {
-
-    const val = parseFloat(openingBalance)
-
-    if (isNaN(val) || val < 0) {
-
-      setOpeningError('Solde d\'ouverture invalide.')
-
-      return
-
-    }
-
-    setOpeningSubmitting(true)
-
-    setOpeningError(null)
-
-    try {
-
-      await openCashRegisterSession(Number(cashRegisterId), {
-
-        opening_balance: val,
-
-        note: openingNote.trim() || null,
-
-      })
-
-      localStorage.setItem('lynx_sales_store_id', storeId)
-
-      localStorage.setItem('lynx_sales_cash_register_id', cashRegisterId)
-
-      
-
-      // Refresh register list to get active session preloaded
-
-      if (storeId) {
-
-        const regs = await fetchCashRegisters(1, undefined, storeId)
-
-        setCashRegisters(regs.data)
-
-      }
-
-      setStep('sale_form')
-
-    } catch (e) {
-
-      setOpeningError(getApiErrorMessage(e))
-
-    } finally {
-
-      setOpeningSubmitting(false)
-
-    }
-
-  }
 
 
 
@@ -807,19 +594,53 @@ export default function SaleForm() {
 
 
 
-    localStorage.removeItem('lynx_sales_store_id')
-
-    localStorage.removeItem('lynx_sales_cash_register_id')
-
-    setStoreId('')
-
-    setCashRegisterId('')
-
-    setStep('select_store')
+    resetSelection()
 
   }
 
 
+
+  // La session est relue au clic : le solde théorique doit inclure les dernières ventes.
+  const handleAskCloseSession = async () => {
+    setError(null)
+    setLoadingSessionToClose(true)
+    try {
+      const sessions = await fetchCashRegisterSessions(Number(cashRegisterId))
+      const openSession = sessions.find(session => session.status === 'open')
+      if (!openSession) {
+        setError('Aucune session ouverte pour cette caisse.')
+        return
+      }
+      setSessionToClose(openSession)
+    } catch (e) {
+      setError(getApiErrorMessage(e))
+    } finally {
+      setLoadingSessionToClose(false)
+    }
+  }
+
+  // Un avoir ou un rachat ne garde que le numéro de la facture d'origine : on retrouve la vente par ce numéro.
+  const handleOpenOriginSale = async (invoiceNumber: string) => {
+    setError(null)
+    try {
+      const page = await fetchSales({ search: invoiceNumber, per_page: 20 })
+      const origin = page.data.find(s => s.invoice_number === invoiceNumber)
+      if (!origin) {
+        setError(`Facture d'origine ${invoiceNumber} introuvable.`)
+        return
+      }
+      navigate(`/sales/${origin.id}/edit`)
+    } catch (e) {
+      setError(getApiErrorMessage(e))
+    }
+  }
+
+  const handleSessionClosed = () => {
+    setSessionToClose(null)
+    if (isConfirmed) handleNewSale()
+    resetSelection()
+    void successToast('Session fermée')
+  }
 
   const handleNewSale = () => {
 
@@ -866,10 +687,6 @@ export default function SaleForm() {
     setProductSearchQuery('')
 
     setShowProductDropdown(false)
-
-    setCustomerSearchQuery('')
-
-    setShowCustomerDropdown(false)
 
     setAddQty('1')
 
@@ -934,14 +751,28 @@ export default function SaleForm() {
 
   // ── Clients filtrés ───────────────────────────────────────────────────────
 
-  const filteredCustomers = customers.filter(c => {
-    if (customerSearchQuery) {
-      const q = customerSearchQuery.toLowerCase()
-      const matchesName = c.name.toLowerCase().includes(q)
-      if (!matchesName) return false
+  const mergeKnownCustomers = useCallback((list: Customer[]) => {
+    setCustomers(prev => {
+      const known = new Set(prev.map(c => c.id))
+      const added = list.filter(c => !known.has(c.id))
+      return added.length ? [...prev, ...added] : prev
+    })
+  }, [])
+
+  // Client sélectionné absent de la liste connue (ex. vente rouverte en modification dont le
+  // client n'est pas dans la 1re page) : on le charge par son id.
+  useEffect(() => {
+    if (!customerId || customers.some(c => String(c.id) === customerId)) return
+    let cancelled = false
+    fetchCustomer(customerId)
+      .then(c => {
+        if (!cancelled) mergeKnownCustomers([c])
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
     }
-    return true
-  })
+  }, [customerId, customers, mergeKnownCustomers])
 
 
 
@@ -1003,7 +834,7 @@ export default function SaleForm() {
 
     return searchBy === 'name'
 
-      ? i.product_name.toLowerCase().includes(q)
+      ? i.product_name.toLowerCase().includes(q) || (i.product_sku ?? '').toLowerCase().includes(q)
 
       : (i.product_category ?? '').toLowerCase().includes(q)
 
@@ -1129,11 +960,28 @@ export default function SaleForm() {
     setExtrasModalFor(null)
   }
 
-  const discount = isEdit ? subtotal * (parseFloat(discountPct) || 0) / 100 : calc.discount
+  // Vente confirmée : on affiche les chiffres ENREGISTRÉS, sans rien recalculer. Ses lignes portent
+  // des prix déjà nets de remise (DGI) : réappliquer `discount_percentage` (calculé sur le brut)
+  // comptait la remise deux fois (ex. 40 000 − 10 000 = 30 000 affiché 22 500).
+  const storedSale = isEdit && isConfirmed && currentSale?.total != null ? currentSale : null
+  const storedTotal = Number(storedSale?.total ?? 0)
+  const storedAib = Number(storedSale?.aib_amount ?? 0)
+  const storedExtra = Number(storedSale?.extra_fees ?? 0)
+  const storedPct = Number(storedSale?.discount_percentage ?? 0)
+  // Anciennes ventes sans `discount` : remise déduite du % rapporté au total, comme les stats de l'API.
+  const storedDiscount = storedSale?.discount != null
+    ? Number(storedSale.discount)
+    : storedPct > 0 && storedPct < 100 ? (storedTotal - storedAib - storedExtra) * storedPct / (100 - storedPct) : 0
 
-  const aibAmount = isEdit ? 0 : (calc.aib_amount ?? 0)
+  // Brouillon en modification : calcul historique inchangé.
+  const discount = storedSale ? storedDiscount : isEdit ? subtotal * (parseFloat(discountPct) || 0) / 100 : calc.discount
 
-  const total    = isEdit ? subtotal - discount + (parseFloat(extraFees) || 0) : calc.total
+  const aibAmount = storedSale ? storedAib : isEdit ? 0 : (calc.aib_amount ?? 0)
+
+  const total    = storedSale ? storedTotal : isEdit ? subtotal - discount + (parseFloat(extraFees) || 0) : calc.total
+
+  // Sous-total affiché : le brut avant remise (total − AIB − frais + remise) pour une vente confirmée.
+  const displaySubtotal = storedSale ? storedTotal - storedAib - storedExtra + storedDiscount : subtotal
 
   // ── Paiement par solde client ("Compte client") ───────────────────────────
   const customerAccountPaymentsEnabled = generalSetting?.customer_account_payments ?? false
@@ -1695,247 +1543,8 @@ export default function SaleForm() {
 
 
 
-  if (step === 'select_store') {
-    return (
-      <div className="mx-auto max-w-5xl space-y-6 sm:space-y-8 py-2 sm:py-6">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900">Configuration de la caisse</h1>
-          <p className="mt-1 text-sm font-medium text-gray-500">Étape 1 sur 3</p>
-        </div>
-
-        <div className="rounded-2xl border border-gray-200/80 bg-white p-4 sm:p-6 lg:p-8 shadow-sm">
-          <h2 className="text-lg sm:text-xl font-bold text-gray-900">Sélectionnez un magasin</h2>
-          <p className="mt-1 text-xs sm:text-sm text-gray-500">Choisissez le magasin où vous souhaitez effectuer la vente.</p>
-
-          <div className="mt-6 sm:mt-8 grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
-            {stores.map(store => (
-              <button
-                key={store.id}
-                type="button"
-                onClick={() => handleSelectStore(store.id)}
-                className="flex items-center justify-between p-3.5 sm:p-5 rounded-2xl border border-gray-200 bg-white hover:border-[#3B82F6] hover:bg-blue-50/10 hover:shadow-sm transition-all cursor-pointer text-left group active:scale-[0.99]"
-              >
-                <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-                  <div className="flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 transition-colors group-hover:bg-blue-100">
-                    <StoreIcon className="h-5 w-5 sm:h-6 sm:w-6" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="font-semibold text-gray-900 text-sm sm:text-base leading-tight group-hover:text-blue-600 transition-colors truncate">
-                      {store.name}
-                    </p>
-                    {store.address && (
-                      <p className="mt-1 text-xs text-gray-500 truncate">{store.address}</p>
-                    )}
-                  </div>
-                </div>
-
-                <ArrowRight className="h-4 w-4 sm:h-5 sm:w-5 text-gray-400 shrink-0 transition-transform group-hover:translate-x-1 group-hover:text-blue-500 ml-2" />
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  if (step === 'select_register') {
-    const selectedStore = stores.find(s => String(s.id) === storeId)
-
-    return (
-      <div className="mx-auto max-w-5xl space-y-6 sm:space-y-8 py-2 sm:py-6">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setStep('select_store')}
-            className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-600 hover:bg-gray-50 hover:shadow-sm active:scale-95 transition"
-            aria-label="Retour"
-          >
-            <ArrowLeft className="h-4 w-4 sm:h-5 sm:w-5" />
-          </button>
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900">Configuration de la caisse</h1>
-            <p className="mt-1 text-sm font-medium text-gray-500">Étape 2 sur 3</p>
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-gray-200/80 bg-white p-4 sm:p-6 lg:p-8 shadow-sm">
-          <h2 className="text-lg sm:text-xl font-bold text-gray-900">Sélectionnez une caisse</h2>
-          <p className="mt-1 text-xs sm:text-sm text-gray-500">
-            Magasin : <span className="font-semibold text-gray-800">{selectedStore?.name ?? '—'}</span>
-          </p>
-
-          {loadingRegisters ? (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-8 w-8 animate-spin text-blue-500" />
-            </div>
-          ) : (
-            <div className="mt-6 sm:mt-8 grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
-              {cashRegisters.map(register => {
-                const isActive = register.status === 'active'
-                const hasSession = !!register.open_session
-                const lockedByOther = hasSession && register.open_session?.is_mine === false
-                const selectable = isActive && !lockedByOther
-
-                return (
-                  <button
-                    key={register.id}
-                    type="button"
-                    disabled={!selectable}
-                    onClick={() => void handleSelectRegister(register)}
-                    className={`flex items-center justify-between p-3.5 sm:p-5 rounded-2xl border transition-all text-left group active:scale-[0.99] ${
-                      !selectable
-                        ? 'border-gray-200 bg-gray-50 opacity-60 cursor-not-allowed'
-                        : 'border-gray-200 bg-white hover:border-[#3B82F6] hover:bg-blue-50/10 hover:shadow-sm cursor-pointer'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-                      <div className={`flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-xl transition-colors ${
-                        lockedByOther
-                          ? 'bg-orange-50 text-orange-600'
-                          : hasSession
-                          ? 'bg-emerald-50 text-emerald-600 group-hover:bg-emerald-100'
-                          : 'bg-gray-100 text-gray-500 group-hover:bg-gray-200'
-                      }`}>
-                        <div className={`h-2.5 w-2.5 sm:h-3 sm:w-3 rounded-full ${lockedByOther ? 'bg-orange-500' : hasSession ? 'bg-emerald-500 animate-pulse' : 'bg-gray-400'}`} />
-                      </div>
-
-                      <div className="min-w-0">
-                        <p className="font-semibold text-gray-900 text-sm sm:text-base leading-tight group-hover:text-blue-600 transition-colors truncate">
-                          {register.name}
-                        </p>
-                        <p className={`mt-0.5 sm:mt-1 text-xs font-medium ${lockedByOther ? 'text-orange-600' : hasSession ? 'text-emerald-600' : 'text-gray-500'}`}>
-                          {lockedByOther ? 'Occupée (autre appareil)' : hasSession ? 'Active' : 'Fermée'}
-                        </p>
-                      </div>
-                    </div>
-
-                    <ArrowRight className="h-4 w-4 sm:h-5 sm:w-5 text-gray-400 shrink-0 transition-transform group-hover:translate-x-1 group-hover:text-blue-500 ml-2" />
-                  </button>
-                )
-              })}
-
-              {/* Special card to continue without register */}
-              <button
-                type="button"
-                onClick={() => {
-                  setCashRegisterId('')
-                  localStorage.setItem('lynx_sales_store_id', storeId)
-                  localStorage.setItem('lynx_sales_cash_register_id', 'none')
-                  setStep('sale_form')
-                }}
-                className="flex items-center justify-between p-3.5 sm:p-5 rounded-2xl border border-dashed border-gray-300 bg-gray-50/40 hover:border-[#3B82F6] hover:bg-blue-50/10 hover:shadow-sm cursor-pointer group transition-all text-left active:scale-[0.99]"
-              >
-                <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-                  <div className="flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-gray-500 group-hover:bg-blue-50 group-hover:text-[#3B82F6] transition-colors">
-                    <ShoppingBag className="h-5 w-5 sm:h-6 sm:w-6" />
-                  </div>
-
-                  <div className="min-w-0">
-                    <p className="font-semibold text-gray-900 text-sm sm:text-base leading-tight group-hover:text-blue-600 transition-colors truncate">
-                      Continuer sans caisse
-                    </p>
-                    <p className="mt-0.5 sm:mt-1 text-xs text-gray-500 truncate">
-                      Vente directe sans session de caisse
-                    </p>
-                  </div>
-                </div>
-
-                <ArrowRight className="h-4 w-4 sm:h-5 sm:w-5 text-gray-400 shrink-0 transition-transform group-hover:translate-x-1 group-hover:text-blue-500 ml-2" />
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-    )
-  }
-
-  if (step === 'open_session') {
-    const selectedStore = stores.find(s => String(s.id) === storeId)
-    const selectedRegister = cashRegisters.find(r => String(r.id) === cashRegisterId)
-
-    return (
-      <div className="mx-auto max-w-xl space-y-6 sm:space-y-8 py-2 sm:py-6">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setStep('select_register')}
-            className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-600 hover:bg-gray-50 hover:shadow-sm active:scale-95 transition"
-            aria-label="Retour"
-          >
-            <ArrowLeft className="h-4 w-4 sm:h-5 sm:w-5" />
-          </button>
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900">Configuration de la caisse</h1>
-            <p className="mt-1 text-sm font-medium text-gray-500">Étape 3 sur 3</p>
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-gray-200/80 bg-white p-4 sm:p-6 lg:p-8 shadow-sm space-y-5 sm:space-y-6">
-          <div>
-            <h2 className="text-lg sm:text-xl font-bold text-gray-900">Ouvrir la session de caisse</h2>
-            <p className="mt-1 text-xs sm:text-sm text-gray-500 leading-relaxed">
-              Magasin : <span className="font-semibold text-gray-800">{selectedStore?.name ?? '—'}</span>
-              <br />
-              Caisse : <span className="font-semibold text-gray-800">{selectedRegister?.name ?? '—'}</span>
-            </p>
-          </div>
-
-          {openingError && (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
-              {openingError}
-            </div>
-          )}
-
-          <div className="space-y-4">
-            <div>
-              <label className="mb-1.5 block text-sm font-semibold text-gray-700">
-                Solde d'ouverture (CFA) <span className="text-red-500">*</span>
-              </label>
-              <p className="mb-2 text-xs text-gray-500">
-                Comptez le montant physiquement présent dans la caisse avant d'ouvrir la session.
-              </p>
-              <input
-                type="number"
-                min="0"
-                step="1"
-                value={openingBalance}
-                autoFocus
-                onChange={e => setOpeningBalance(e.target.value)}
-                className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm sm:text-base focus:border-[#3B82F6] focus:outline-none focus:ring-2 focus:ring-[#3B82F6]/20 font-semibold"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1.5 block text-sm font-semibold text-gray-700">Note (optionnelle)</label>
-              <textarea
-                value={openingNote}
-                onChange={e => setOpeningNote(e.target.value)}
-                rows={3}
-                placeholder="Observations, remarques…"
-                className="w-full rounded-xl border border-gray-300 px-3.5 py-2 text-sm focus:border-[#3B82F6] focus:outline-none focus:ring-2 focus:ring-[#3B82F6]/20"
-              />
-            </div>
-          </div>
-
-          <button
-            type="button"
-            disabled={openingSubmitting}
-            onClick={() => void handleOpenSession()}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-sm font-semibold text-white hover:bg-emerald-700 shadow-md shadow-emerald-600/10 active:scale-95 transition disabled:opacity-65"
-          >
-            {openingSubmitting ? (
-              <Loader2 className="h-5 w-5 animate-spin" />
-            ) : (
-              <LockOpen className="h-5 w-5" />
-            )}
-            <span>Ouvrir la caisse et commencer à vendre</span>
-          </button>
-        </div>
-      </div>
-    )
-  }
-
-
+  // Parcours magasin / caisse / session partagé avec les rachats.
+  if (step !== 'ready') return <CashRegisterSetupScreens setup={setup} />
 
   // ── Modal de création de client ─────────────────────────────────────────────
   if (showCustomerModal) {
@@ -2132,6 +1741,17 @@ export default function SaleForm() {
         )
       })()}
 
+      {showRefund && currentSale && (
+        <RefundSaleModal
+          saleId={currentSale.id}
+          onClose={() => setShowRefund(false)}
+          onRefunded={creditNote => {
+            setShowRefund(false)
+            navigate(`/sales/${creditNote.id}/edit`)
+          }}
+        />
+      )}
+
       {/* ── Header sticky ─────────────────────────────────────────────────── */}
 
       <div className="sticky top-0 z-20 rounded-xl border border-gray-200 bg-white/95 shadow-sm backdrop-blur-sm">
@@ -2152,7 +1772,9 @@ export default function SaleForm() {
 
               <h1 className="text-base font-bold text-gray-900">
 
-                {isEdit ? `Vente #${id!.padStart(4, '0')}` : 'Nouvelle vente'}
+                {isEdit
+                  ? `${isCreditDocument(currentSale?.type_facture) ? invoiceTitle(currentSale?.type_facture) : 'Vente'} #${id!.padStart(4, '0')}`
+                  : 'Nouvelle vente'}
 
               </h1>
 
@@ -2161,6 +1783,26 @@ export default function SaleForm() {
                 {statusMeta.label}
 
               </span>
+
+              {isEdit && isCreditDocument(currentSale?.type_facture) && (
+                <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700">
+                  {invoiceTitle(currentSale?.type_facture)}
+                </span>
+              )}
+
+              {isEdit && originInvoiceNumber(currentSale?.type_facture, currentSale?.last_invoice_number) && (
+                <span className="text-xs font-bold text-gray-600">
+                  Facture d'origine :{' '}
+                  <button
+                    type="button"
+                    onClick={() => void handleOpenOriginSale(originInvoiceNumber(currentSale?.type_facture, currentSale?.last_invoice_number)!)}
+                    className="font-semibold text-blue-600 underline hover:text-blue-800"
+                    title="Ouvrir la facture d'origine"
+                  >
+                    {originInvoiceNumber(currentSale?.type_facture, currentSale?.last_invoice_number)}
+                  </button>
+                </span>
+              )}
 
             </div>
 
@@ -2209,6 +1851,22 @@ export default function SaleForm() {
                   Facture
 
                 </button>
+
+                {canRefund && currentSale && isEdit && (currentSale.type_facture ?? 'FV').toUpperCase() === 'FV' && (
+                  (currentSale.refunds?.length ?? 0) > 0 ? (
+                    <button type="button" disabled title="Cette facture a déjà été remboursée"
+                      className="w-full sm:w-auto inline-flex cursor-not-allowed items-center justify-center gap-1.5 sm:gap-2 rounded-lg border border-gray-200 bg-gray-100 px-4 py-2 text-xs sm:text-sm font-semibold text-gray-400">
+                      <Undo2 className="h-4 w-4" />
+                      Remboursée
+                    </button>
+                  ) : (
+                    <button type="button" onClick={() => setShowRefund(true)}
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-lg border border-red-300 bg-white px-4 py-2 text-xs sm:text-sm font-semibold text-red-600 hover:bg-red-50">
+                      <Undo2 className="h-4 w-4" />
+                      Rembourser
+                    </button>
+                  )
+                )}
 
               </>
 
@@ -2338,22 +1996,44 @@ export default function SaleForm() {
 
             </div>
 
-            {!isConfirmed && (
+            <div className="flex items-center gap-2">
+              {!isConfirmed && (
 
-              <button
+                <button
 
-                type="button"
+                  type="button"
 
-                onClick={() => void handleChangeRegister()}
+                  onClick={() => void handleChangeRegister()}
 
-                className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-sm hover:bg-gray-50 transition active:scale-95"
+                  className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-sm hover:bg-gray-50 transition active:scale-95"
 
-              >
+                >
 
-                Changer
+                  Changer de caisse
 
-              </button>
+                </button>
 
+              )}
+              {!isEdit && hasActiveSession && canCloseSession
+                && (isStoreManager || selectedCashRegister?.open_session?.is_mine !== false) && (
+                <button
+                  type="button"
+                  disabled={loadingSessionToClose}
+                  onClick={() => void handleAskCloseSession()}
+                  className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 shadow-sm hover:bg-red-50 transition active:scale-95 disabled:opacity-60"
+                >
+                  Fermer la session
+                </button>
+              )}
+            </div>
+            {sessionToClose && (
+              <CloseSessionModal
+                session={sessionToClose}
+                cashRegisterId={Number(cashRegisterId)}
+                cashRegisterName={selectedRegisterName}
+                onClose={() => setSessionToClose(null)}
+                onClosed={handleSessionClosed}
+              />
             )}
 
           </div>
@@ -2384,147 +2064,49 @@ export default function SaleForm() {
 
             <div className="grid gap-4 sm:grid-cols-2">
 
-              <div className="relative" data-customer-dropdown>
+              <div>
 
                 <label className="mb-1.5 block text-sm font-medium text-gray-700">Client</label>
 
-                <input
-
-                  type="text"
-
-                  value={customerId ? (customers.find(c => String(c.id) === customerId)?.name || '') : ''}
-
-                  readOnly
-
-                  onClick={() => !isConfirmed && setShowCustomerDropdown(!showCustomerDropdown)}
-
+                <ServerSearchSelect<Customer>
+                  valueLabel={customerId ? (customers.find(c => String(c.id) === customerId)?.name || '') : ''}
                   placeholder="Anonyme..."
-
+                  searchPlaceholder="Rechercher un client..."
+                  emptyText="Aucun client trouvé."
                   disabled={isConfirmed}
-
-                  className="w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-sm placeholder-gray-400 transition focus:border-[#3B82F6] focus:outline-none focus:ring-2 focus:ring-[#3B82F6]/20 cursor-pointer bg-white disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed"
-
-                />
-
-                {showCustomerDropdown && !isConfirmed && (
-
-                  <div className="absolute z-[9999] mt-1 max-h-60 w-full overflow-auto rounded-lg border border-gray-200 bg-white shadow-lg">
-
-                    <div className="sticky top-0 bg-white border-b border-gray-100 p-2">
-
-                      <input
-
-                        type="text"
-
-                        value={customerSearchQuery}
-
-                        onChange={e => setCustomerSearchQuery(e.target.value)}
-
-                        placeholder="Rechercher un client..."
-
-                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm placeholder-gray-400 focus:border-[#3B82F6] focus:outline-none focus:ring-2 focus:ring-[#3B82F6]/20"
-
-                        autoFocus
-
-                      />
-
-                    </div>
-
-                    <button
-
-                      type="button"
-
-                      onClick={() => {
-
-                        setCustomerId('')
-
-                        setCustomerSearchQuery('')
-
-                        setShowCustomerDropdown(false)
-
-                      }}
-
-                      className="w-full px-3 py-2 text-left text-sm hover:bg-gray-50 focus:bg-gray-50 focus:outline-none text-gray-500 italic"
-
-                    >
-
-                      — Anonyme —
-
-                    </button>
-
-                    {filteredCustomers.map(c => (
-
+                  fetchPage={(page, q) => fetchCustomers(page, q || undefined, false, 20)}
+                  onLoaded={mergeKnownCustomers}
+                  renderOption={c => <div className="font-medium text-gray-900">{c.name}</div>}
+                  onSelect={c => {
+                    mergeKnownCustomers([c])
+                    setCustomerId(String(c.id))
+                  }}
+                  clearOption={{ label: '— Anonyme —', onClear: () => setCustomerId('') }}
+                  footer={close =>
+                    canCreateCustomer ? (
                       <button
-
-                        key={c.id}
-
                         type="button"
-
                         onClick={() => {
-
-                          setCustomerId(String(c.id))
-
-                          setCustomerSearchQuery('')
-
-                          setShowCustomerDropdown(false)
-
+                          close()
+                          setShowCustomerModal(true)
+                          setCustomerError(null)
+                          setNewCustomerName('')
+                          setNewCustomerPhone('')
+                          setNewCustomerEmail('')
+                          setNewCustomerIfu('')
+                          setNewCustomerNote('')
+                          setNewCustomerAib(false)
                         }}
-
-                        className="w-full px-3 py-2 text-left text-sm hover:bg-gray-50 focus:bg-gray-50 focus:outline-none"
-
+                        className="mt-1 w-full border-t border-gray-100 px-3 py-2 text-left text-sm font-semibold text-blue-600 hover:bg-blue-50 focus:bg-blue-50 focus:outline-none"
                       >
-
-                        <div className="font-medium text-gray-900">{c.name}</div>
-
+                        <div className="flex items-center gap-2">
+                          <Plus className="h-4 w-4" />
+                          Nouveau client
+                        </div>
                       </button>
-
-                    ))}
-
-                    {canCreateCustomer && (
-                    <button
-
-                      type="button"
-
-                      onClick={() => {
-
-                        setShowCustomerDropdown(false)
-
-                        setShowCustomerModal(true)
-
-                        setCustomerError(null)
-
-                        setNewCustomerName('')
-
-                        setNewCustomerPhone('')
-
-                        setNewCustomerEmail('')
-
-                        setNewCustomerIfu('')
-
-                        setNewCustomerNote('')
-
-                        setNewCustomerAib(false)
-
-                      }}
-
-                      className="w-full px-3 py-2 text-left text-sm hover:bg-blue-50 focus:bg-blue-50 focus:outline-none text-blue-600 font-semibold border-t border-gray-100 mt-1"
-
-                    >
-
-                      <div className="flex items-center gap-2">
-
-                        <Plus className="h-4 w-4" />
-
-                        Nouveau client
-
-                      </div>
-
-                    </button>
-                    )}
-
-                  </div>
-
-                )}
+                    ) : null
+                  }
+                />
 
               </div>
 
@@ -3122,7 +2704,13 @@ export default function SaleForm() {
 
                     const tracksStock  = item.track_inventory ?? true
 
-                    const stockAfter   = tracksStock ? (item.current_stock ?? 0) - (parseFloat(currentQty) || 0) : null
+                    // Un rachat remet l'article en stock : après = stock du magasin avant le rachat + quantité.
+                    const isBuybackDoc = (currentSale?.type_facture ?? '').toUpperCase() === 'RA'
+                    const stockAfter   = !tracksStock
+                      ? null
+                      : isBuybackDoc
+                        ? (item.stock_store_at_sale != null ? item.stock_store_at_sale + (parseFloat(currentQty) || 0) : null)
+                        : (item.current_stock ?? 0) - (parseFloat(currentQty) || 0)
 
                     const isInsufficient = isEdit && tracksStock && (item.current_stock ?? 0) < item.quantity
 
@@ -3530,7 +3118,7 @@ export default function SaleForm() {
 
                   <span>Sous-total</span>
 
-                  <span className="font-medium">{subtotal.toLocaleString('fr-FR')} CFA</span>
+                  <span className="font-medium">{displaySubtotal.toLocaleString('fr-FR')} CFA</span>
 
                 </div>
 
@@ -3566,6 +3154,9 @@ export default function SaleForm() {
 
                       AIB
 
+                      {storedSale ? (
+                        storedSale.aib_rate != null && <span className="text-xs">{Number(storedSale.aib_rate) * 100} %</span>
+                      ) : (
                       <select
                         value={aibPercentChoice}
                         onChange={e => setAibPercentChoice(
@@ -3578,6 +3169,7 @@ export default function SaleForm() {
                           <option key={p} value={p}>{p} %</option>
                         ))}
                       </select>
+                      )}
 
                     </span>
 

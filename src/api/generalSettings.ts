@@ -18,7 +18,7 @@ export async function updateGeneralSetting(
       | 'restaurant_options'
       | 'low_stock_notifications'
       | 'negative_stock_alerts'
-      | 'item_buyback'
+      | 'item_buybacks'
       | 'payment_methods'
       | 'customer_account_payments'
       | 'commission'

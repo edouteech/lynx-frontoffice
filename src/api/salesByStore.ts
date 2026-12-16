@@ -10,7 +10,7 @@ export interface SalesByStore {
   revenue_ht: number;
   revenue_ttc: number;
   revenue_net: number; // Keep for backward compatibility
-  total_discount: number;
+  total_discount_ttc: number;
   total_cost: number;
   total_cost_ht: number;
   total_cost_ttc: number;
